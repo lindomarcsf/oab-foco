@@ -1,2015 +1,419 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  BookOpen,
-  CheckSquare,
-  FileText,
-  History,
-  LayoutDashboard,
-  Moon,
-  Sun,
-  Plus,
-  Trash2,
-  ChevronDown,
-  ChevronRight,
-  CheckCircle2,
-  XCircle,
-  MinusCircle,
-  Award,
-  Cloud,
-  CloudOff,
-  Loader2,
-  Save,
-  RotateCcw,
-  Timer,
-  Play,
-  Pause,
-  Calendar,
-  AlertCircle,
-  Flame,
-  Target,
-  Bell,
-  HelpCircle,
-  Zap,
-} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle, History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
 const STATE_ID = 'meu-estudo-oab';
+const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+const ABCD = ['A', 'B', 'C', 'D'];
+const STAGES = { r1: 1, r7: 7, r30: 30 };
+const DEMO = ['exame-40', 'exame-39']; // gabaritos fictícios
 
-const DAYS_OF_WEEK = [
-  'Segunda',
-  'Terça',
-  'Quarta',
-  'Quinta',
-  'Sexta',
-  'Sábado',
-  'Domingo',
-];
+// [disciplina, 1ª questão, última]
+const RANGES = [['Ética Profissional',1,8],['Filosofia do Direito',9,10],['Direito Constitucional',11,16],['Direitos Humanos',17,18],['Direito Eleitoral',19,20],['Direito Financeiro',21,22],['Direito Tributário',23,27],['Direito Administrativo',28,32],['Direito Ambiental',33,34],['Direito Civil',35,40],['Estatuto da Criança e do Adolescente',41,42],['Direito do Consumidor',43,44],['Direito Empresarial',45,48],['Processo Civil',49,54],['Direito Penal',55,60],['Processo Penal',61,66],['Direito do Trabalho',67,71],['Processo do Trabalho',72,76],['Direito Previdenciário',77,80]].map(([discipline, start, end]) => ({ discipline, start, end }));
 
-const DEFAULT_FGV_RANGES = [
-  { discipline: 'Ética Profissional', start: 1, end: 8 },
-  { discipline: 'Filosofia do Direito', start: 9, end: 10 },
-  { discipline: 'Direito Constitucional', start: 11, end: 16 },
-  { discipline: 'Direitos Humanos', start: 17, end: 18 },
-  { discipline: 'Direito Eleitoral', start: 19, end: 20 },
-  { discipline: 'Direito Financeiro', start: 21, end: 22 },
-  { discipline: 'Direito Tributário', start: 23, end: 27 },
-  { discipline: 'Direito Administrativo', start: 28, end: 32 },
-  { discipline: 'Direito Ambiental', start: 33, end: 34 },
-  { discipline: 'Direito Civil', start: 35, end: 40 },
-  { discipline: 'Estatuto da Criança e do Adolescente', start: 41, end: 42 },
-  { discipline: 'Direito do Consumidor', start: 43, end: 44 },
-  { discipline: 'Direito Empresarial', start: 45, end: 48 },
-  { discipline: 'Processo Civil', start: 49, end: 54 },
-  { discipline: 'Direito Penal', start: 55, end: 60 },
-  { discipline: 'Processo Penal', start: 61, end: 66 },
-  { discipline: 'Direito do Trabalho', start: 67, end: 71 },
-  { discipline: 'Processo do Trabalho', start: 72, end: 76 },
-  { discipline: 'Direito Previdenciário', start: 77, end: 80 },
-];
+// id | nome | prefixo | alta incidência | assuntos
+const SEED = `etica|Ética Profissional|et|1|Atividade de Advocacia e Mandato;Direitos e Prerrogativas do Advogado;Incompatibilidades e Impedimentos;Infrações e Sanções Disciplinares;Honorários Advocatícios
+constitucional|Direito Constitucional|co|1|Direitos e Garantias Fundamentais;Organização do Estado e dos Poderes;Controle de Constitucionalidade;Remédios Constitucionais
+civil|Direito Civil|ci|1|Parte Geral (Pessoas, Bens e Negócio Jurídico);Obrigações e Contratos;Responsabilidade Civil;Direitos Reais, Família e Sucessões
+proc-civil|Processo Civil|pc|1|Jurisdição, Competência e Partes;Tutelas Provisórias;Procedimento Comum e Provas;Recursos e Execução
+penal|Direito Penal|pe|1|Teoria Geral do Crime e Ilicitude;Aplicação da Pena e Extinção da Punibilidade;Crimes contra a Pessoa e o Patrimônio
+proc-penal|Processo Penal|pp|1|Inquérito Policial e Ação Penal;Prisões Cautelares e Liberdade Provisória;Procedimentos, Tribunal do Júri e Recursos
+trabalho|Direito do Trabalho|tr|1|Contrato de Trabalho e Jornada;Remuneração, Férias e Adicionais;Rescisão Contratual e Estabilidades
+proc-trabalho|Processo do Trabalho|pt|1|Organização da Justiça do Trabalho e Competência;Audiência, Provas e Rito Sumaríssimo;Recursos Trabalhistas e Execução
+administrativo|Direito Administrativo|ad|1|Princípios, Atos e Poderes Administrativos;Licitações e Contratos (Lei 14.133);Agentes Públicos e Improbidade Administrativa
+tributario|Direito Tributário|tb|0|Limitações ao Poder de Tributar e Espécies;Crédito Tributário (Suspensão, Extinção e Exclusão)
+empresarial|Direito Empresarial|em|0|Teoria da Empresa e Sociedades Empresárias;Títulos de Crédito e Recuperação Judicial/Falência
+humanos|Direitos Humanos|dh|0|Sistema Global e Interamericano de Proteção
+eca|Estatuto da Criança e do Adolescente|ec|0|Adoção, Guarda, Tutela e Ato Infracional
+filosofia|Filosofia do Direito|fi|0|Jusnaturalismo, Positivismo e Pós-Positivismo
+ambiental|Direito Ambiental|am|0|Licenciamento, SNUC e Responsabilidade Ambiental
+consumidor|Direito do Consumidor|cs|0|Responsabilidade pelo Fato e Vício do Produto/Serviço
+previdenciario|Direito Previdenciário|pv|0|Segurados, Dependentes e Benefícios do RGPS
+financeiro|Direito Financeiro|fn|0|Orçamento Público, PPA, LDO, LOA e LRF
+eleitoral|Direito Eleitoral|el|0|Elegibilidade, Inelegibilidade e Ações Eleitorais`;
 
-const INITIAL_DISCIPLINES = [
-  {
-    id: 'etica',
-    name: 'Ética Profissional',
-    highWeight: true,
-    topics: [
-      { id: 'et1', title: 'Atividade de Advocacia e Mandato', theory: false, questions: false, reviews: null },
-      { id: 'et2', title: 'Direitos e Prerrogativas do Advogado', theory: false, questions: false, reviews: null },
-      { id: 'et3', title: 'Incompatibilidades e Impedimentos', theory: false, questions: false, reviews: null },
-      { id: 'et4', title: 'Infrações e Sanções Disciplinares', theory: false, questions: false, reviews: null },
-      { id: 'et5', title: 'Honorários Advocatícios', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'constitucional',
-    name: 'Direito Constitucional',
-    highWeight: true,
-    topics: [
-      { id: 'co1', title: 'Direitos e Garantias Fundamentais', theory: false, questions: false, reviews: null },
-      { id: 'co2', title: 'Organização do Estado e dos Poderes', theory: false, questions: false, reviews: null },
-      { id: 'co3', title: 'Controle de Constitucionalidade', theory: false, questions: false, reviews: null },
-      { id: 'co4', title: 'Remédios Constitucionais', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'civil',
-    name: 'Direito Civil',
-    highWeight: true,
-    topics: [
-      { id: 'ci1', title: 'Parte Geral (Pessoas, Bens e Negócio Jurídico)', theory: false, questions: false, reviews: null },
-      { id: 'ci2', title: 'Obrigações e Contratos', theory: false, questions: false, reviews: null },
-      { id: 'ci3', title: 'Responsabilidade Civil', theory: false, questions: false, reviews: null },
-      { id: 'ci4', title: 'Direitos Reais, Família e Sucessões', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'proc-civil',
-    name: 'Processo Civil',
-    highWeight: true,
-    topics: [
-      { id: 'pc1', title: 'Jurisdição, Competência e Partes', theory: false, questions: false, reviews: null },
-      { id: 'pc2', title: 'Tutelas Provisórias', theory: false, questions: false, reviews: null },
-      { id: 'pc3', title: 'Procedimento Comum e Provas', theory: false, questions: false, reviews: null },
-      { id: 'pc4', title: 'Recursos e Execução', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'penal',
-    name: 'Direito Penal',
-    highWeight: true,
-    topics: [
-      { id: 'pe1', title: 'Teoria Geral do Crime e Ilicitude', theory: false, questions: false, reviews: null },
-      { id: 'pe2', title: 'Aplicação da Pena e Extinção da Punibilidade', theory: false, questions: false, reviews: null },
-      { id: 'pe3', title: 'Crimes contra a Pessoa e o Patrimônio', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'proc-penal',
-    name: 'Processo Penal',
-    highWeight: true,
-    topics: [
-      { id: 'pp1', title: 'Inquérito Policial e Ação Penal', theory: false, questions: false, reviews: null },
-      { id: 'pp2', title: 'Prisões Cautelares e Liberdade Provisória', theory: false, questions: false, reviews: null },
-      { id: 'pp3', title: 'Procedimentos, Tribunal do Júri e Recursos', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'trabalho',
-    name: 'Direito do Trabalho',
-    highWeight: true,
-    topics: [
-      { id: 'tr1', title: 'Contrato de Trabalho e Jornada', theory: false, questions: false, reviews: null },
-      { id: 'tr2', title: 'Remuneração, Férias e Adicionais', theory: false, questions: false, reviews: null },
-      { id: 'tr3', title: 'Rescisão Contratual e Estabilidades', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'proc-trabalho',
-    name: 'Processo do Trabalho',
-    highWeight: true,
-    topics: [
-      { id: 'pt1', title: 'Organização da Justiça do Trabalho e Competência', theory: false, questions: false, reviews: null },
-      { id: 'pt2', title: 'Audiência, Provas e Rito Sumaríssimo', theory: false, questions: false, reviews: null },
-      { id: 'pt3', title: 'Recursos Trabalhistas e Execução', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'administrativo',
-    name: 'Direito Administrativo',
-    highWeight: true,
-    topics: [
-      { id: 'ad1', title: 'Princípios, Atos e Poderes Administrativos', theory: false, questions: false, reviews: null },
-      { id: 'ad2', title: 'Licitações e Contratos (Lei 14.133)', theory: false, questions: false, reviews: null },
-      { id: 'ad3', title: 'Agentes Públicos e Improbidade Administrativa', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'tributario',
-    name: 'Direito Tributário',
-    highWeight: false,
-    topics: [
-      { id: 'tb1', title: 'Limitações ao Poder de Tributar e Espécies', theory: false, questions: false, reviews: null },
-      { id: 'tb2', title: 'Crédito Tributário (Suspensão, Extinção e Exclusão)', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'empresarial',
-    name: 'Direito Empresarial',
-    highWeight: false,
-    topics: [
-      { id: 'em1', title: 'Teoria da Empresa e Sociedades Empresárias', theory: false, questions: false, reviews: null },
-      { id: 'em2', title: 'Títulos de Crédito e Recuperação Judicial/Falência', theory: false, questions: false, reviews: null },
-    ],
-  },
-  {
-    id: 'humanos',
-    name: 'Direitos Humanos',
-    highWeight: false,
-    topics: [{ id: 'dh1', title: 'Sistema Global e Interamericano de Proteção', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'eca',
-    name: 'Estatuto da Criança e do Adolescente',
-    highWeight: false,
-    topics: [{ id: 'ec1', title: 'Adoção, Guarda, Tutela e Ato Infracional', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'filosofia',
-    name: 'Filosofia do Direito',
-    highWeight: false,
-    topics: [{ id: 'fi1', title: 'Jusnaturalismo, Positivismo e Pós-Positivismo', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'ambiental',
-    name: 'Direito Ambiental',
-    highWeight: false,
-    topics: [{ id: 'am1', title: 'Licenciamento, SNUC e Responsabilidade Ambiental', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'consumidor',
-    name: 'Direito do Consumidor',
-    highWeight: false,
-    topics: [{ id: 'cs1', title: 'Responsabilidade pelo Fato e Vício do Produto/Serviço', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'previdenciario',
-    name: 'Direito Previdenciário',
-    highWeight: false,
-    topics: [{ id: 'pv1', title: 'Segurados, Dependentes e Benefícios do RGPS', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'financeiro',
-    name: 'Direito Financeiro',
-    highWeight: false,
-    topics: [{ id: 'fn1', title: 'Orçamento Público, PPA, LDO, LOA e LRF', theory: false, questions: false, reviews: null }],
-  },
-  {
-    id: 'eleitoral',
-    name: 'Direito Eleitoral',
-    highWeight: false,
-    topics: [{ id: 'el1', title: 'Elegibilidade, Inelegibilidade e Ações Eleitorais', theory: false, questions: false, reviews: null }],
-  },
-];
+// datas no fuso local (toISOString vira o dia às 21h no Brasil)
+const iso = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('sv-SE'); };
+const br = (s) => (s ? s.split('-').reverse().join('/') : '-');
+const uid = (p) => `${p}-${Date.now()}`;
+const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+const progress = (topics) => pct(topics.reduce((n, t) => n + !!t.theory + !!t.questions, 0), topics.length * 2);
 
-const generateMockAnswerKey = (seed = 0) => {
-  const letters = ['A', 'B', 'C', 'D'];
-  return Array.from({ length: 80 }, (_, i) => letters[(i * 3 + seed) % 4]);
+const INITIAL = {
+  disciplines: SEED.split('\n').map((line) => {
+    const [id, name, p, high, topics] = line.split('|');
+    return { id, name, highWeight: high === '1', topics: topics.split(';').map((title, i) => ({ id: p + (i + 1), title, theory: false, questions: false, reviews: null })) };
+  }),
+  exams: [40, 39].map((n, k) => ({ id: `exame-${n}`, title: `${n}º Exame de Ordem (FGV)`, year: String(2024 - k), color: 'Caderno Branco (Tipo 1)', totalQuestions: 80, answerKey: Array.from({ length: 80 }, (_, i) => ABCD[(i * 3 + k + 1) % 4]), ranges: RANGES })),
+  attempts: [],
+  errorNotebook: [],
+  schedule: Object.fromEntries(DAYS.map((d) => [d, []])),
+  questionBank: [{ id: 'qb-1', discipline: 'Ética Profissional', topic: 'Direitos e Prerrogativas do Advogado', statement: 'Segundo o Estatuto da Advocacia (Lei 8.906/94), é direito do advogado comunicar-se com seus clientes, pessoal e reservadamente, mesmo sem procuração, quando estes se acharem presos:', options: { A: 'Somente com autorização judicial prévia.', B: 'Apenas se não forem considerados incomunicáveis.', C: 'Mesmo sem procuração e ainda que considerados incomunicáveis.', D: 'Apenas em dias úteis e durante o horário comercial.' }, correct: 'C', comment: 'Art. 7º, inciso III, da Lei 8.906/94 (Estatuto da OAB).' }],
+  studyStats: { streak: 0, lastStudyDate: '', dailyGoal: 2, todayCount: 0, todayDate: iso() },
 };
 
-const INITIAL_EXAMS = [
-  {
-    id: 'exame-40',
-    title: '40º Exame de Ordem (FGV)',
-    year: '2024',
-    color: 'Caderno Branco (Tipo 1)',
-    totalQuestions: 80,
-    answerKey: generateMockAnswerKey(1),
-    ranges: DEFAULT_FGV_RANGES,
-  },
-  {
-    id: 'exame-39',
-    title: '39º Exame de Ordem (FGV)',
-    year: '2023',
-    color: 'Caderno Branco (Tipo 1)',
-    totalQuestions: 80,
-    answerKey: generateMockAnswerKey(2),
-    ranges: DEFAULT_FGV_RANGES,
-  },
-];
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap');
+.app{--bg:#f6f7f9;--card:#fff;--ink:#17202e;--mut:#667085;--line:#e4e7ec;--acc:#1f4e79;--on:#fff;--ok:#13795b;--bad:#b42335;font-family:Figtree,system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.app.dark{--bg:#10151d;--card:#171e29;--ink:#e8ecf2;--mut:#98a2b3;--line:#2a3342;--acc:#8fc1ee;--on:#0d1b2a;--ok:#5fd0a8;--bad:#ff8f9c;color-scheme:dark}
+.app .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem}
+.app .btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;border:1px solid var(--line);border-radius:9px;padding:.45rem .8rem;font-size:.85rem;font-weight:600}
+.app .btn:hover{border-color:var(--acc)} .app .btn:disabled{opacity:.45}
+.app .pri{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.app .inp{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:.45rem .7rem;font-size:.85rem;min-width:0;width:100%}
+.app :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.app .mut{color:var(--mut)} .app .acc{color:var(--acc)} .app .ok{color:var(--ok)} .app .bad{color:var(--bad)}
+.app .on{background:var(--acc);border-color:var(--acc);color:var(--on)}
+`;
 
-const INITIAL_SCHEDULE = {
-  Segunda: [],
-  Terça: [],
-  Quarta: [],
-  Quinta: [],
-  Sexta: [],
-  Sábado: [],
-  Domingo: [],
-};
+const Bar = ({ v }) => <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--line)' }}><div className="h-full transition-all duration-500" style={{ width: `${v}%`, background: 'var(--acc)' }} /></div>;
+const Del = ({ onClick, label = 'Excluir' }) => <button type="button" title={label} aria-label={label} className="mut p-1 shrink-0" onClick={() => window.confirm(`${label}?`) && onClick()}><Trash2 size={15} /></button>;
+const Empty = ({ children }) => <p className="card mut text-sm text-center py-8">{children}</p>;
+const Select = ({ name, options, ...p }) => <select name={name} className="inp" {...p}>{options.map((o) => <option key={o}>{o}</option>)}</select>;
 
-const INITIAL_QUESTIONS_BANK = [
-  {
-    id: 'qb-1',
-    discipline: 'Ética Profissional',
-    topic: 'Direitos e Prerrogativas do Advogado',
-    statement:
-      'Segundo o Estatuto da Advocacia (Lei 8.906/94), é direito do advogado comunicar-se com seus clientes, pessoal e reservadamente, mesmo sem procuração, quando estes se acharem presos:',
-    options: {
-      A: 'Somente com autorização judicial prévia.',
-      B: 'Apenas se não forem considerados incomunicáveis.',
-      C: 'Mesmo sem procuração e ainda que considerados incomunicáveis.',
-      D: 'Apenas em dias úteis e durante o horário comercial.',
-    },
-    correct: 'C',
-    comment: 'Art. 7º, inciso III, da Lei 8.906/94 (Estatuto da OAB).',
-  },
-];
+function Timer() {
+  const [mode, setMode] = useState(5 * 3600);
+  const [left, setLeft] = useState(5 * 3600);
+  const [end, setEnd] = useState(null);
+  useEffect(() => {
+    if (!end) return;
+    const i = setInterval(() => { // baseado no relógio: não atrasa com a aba em segundo plano
+      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      setLeft(s); if (!s) setEnd(null);
+    }, 250);
+    return () => clearInterval(i);
+  }, [end]);
+  const reset = (m) => { setEnd(null); setMode(m); setLeft(m); };
+  const time = [left / 3600, (left % 3600) / 60, left % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+  return (
+    <div className="flex items-center gap-2">
+      <select aria-label="Tipo de cronômetro" className="inp" style={{ width: 'auto' }} value={mode} onChange={(e) => reset(+e.target.value)}><option value={18000}>Prova</option><option value={1500}>Foco</option></select>
+      <b className={`tabular-nums ${mode > 1500 && left <= 3600 ? 'bad' : ''}`}>{time}</b>
+      <button className="btn pri" aria-label={end ? 'Pausar' : 'Iniciar'} onClick={() => setEnd(end || !left ? null : Date.now() + left * 1000)}>{end ? <Pause size={14} /> : <Play size={14} />}</button>
+      <button className="btn" aria-label="Zerar" onClick={() => reset(mode)}><RotateCcw size={14} /></button>
+    </div>
+  );
+}
 
-const todayISO = () => new Date().toISOString().split('T')[0];
-
-const addDaysISO = (days) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split('T')[0];
-};
-
-const formatDateBR = (iso) => {
-  if (!iso) return '-';
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
-};
-
-const getDisciplineForQuestion = (ranges, qNumber) => {
-  const list = Array.isArray(ranges) && ranges.length > 0 ? ranges : DEFAULT_FGV_RANGES;
-  const found = list.find((r) => qNumber >= Number(r.start) && qNumber <= Number(r.end));
-  return found ? found.discipline : 'Geral';
-};
+function Question({ q, chosen, reveal, onPick, onDelete }) {
+  return (
+    <div className="card space-y-3">
+      <div className="flex justify-between gap-2"><small className="acc font-semibold">{q.discipline}, {q.topic}</small>{onDelete && <Del onClick={onDelete} label="Excluir questão" />}</div>
+      <p className="text-sm">{q.statement}</p>
+      <div className="grid gap-2">
+        {ABCD.map((o) => (
+          <button key={o} onClick={() => onPick(o)} className="btn text-left" style={{ justifyContent: 'flex-start', borderColor: reveal && o === q.correct ? 'var(--ok)' : reveal && o === chosen ? 'var(--bad)' : chosen === o ? 'var(--acc)' : undefined, borderWidth: chosen === o ? 2 : 1 }}><b>{o}</b>{q.options[o]}</button>
+        ))}
+      </div>
+      {reveal && <p className={`text-xs font-semibold ${chosen === q.correct ? 'ok' : 'bad'}`}>{chosen === q.correct ? 'Correta!' : `Gabarito: ${q.correct}.`} {q.comment}</p>}
+    </div>
+  );
+}
 
 export function App() {
-  const [darkMode, setDarkMode] = useState(false);
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [db, setDb] = useState(INITIAL);
+  const [sync, setSync] = useState('loading');
+  const [loaded, setLoaded] = useState(false);
+  const cloudOk = useRef(false);
+  const [dark, setDark] = useState(() => localStorage.getItem('oab_foco_theme') === 'dark');
+  const [tab, setTab] = useState('home');
+  const [open, setOpen] = useState('etica');
+  const [query, setQuery] = useState('');
+  const [exam, setExam] = useState(null); // { id, answers, result }
+  const [form, setForm] = useState(false);
+  const [filter, setFilter] = useState('Todos');
+  const [picks, setPicks] = useState({});
+  const [quiz, setQuiz] = useState(null);
+  const [toast, setToast] = useState('');
+  const { disciplines, exams, attempts, errorNotebook: errors, schedule, questionBank: bank, studyStats: st } = db;
+  const names = disciplines.map((d) => d.name);
 
-  // Core persisted states
-  const [disciplines, setDisciplines] = useState(INITIAL_DISCIPLINES);
-  const [exams, setExams] = useState(INITIAL_EXAMS);
-  const [attempts, setAttempts] = useState([]);
-  const [errorNotebook, setErrorNotebook] = useState([]);
-  const [schedule, setSchedule] = useState(INITIAL_SCHEDULE);
-  const [questionBank, setQuestionBank] = useState(INITIAL_QUESTIONS_BANK);
-  const [studyStats, setStudyStats] = useState({
-    streak: 0,
-    lastStudyDate: '',
-    dailyGoal: 2,
-    todayCount: 0,
-    todayDate: todayISO(),
+  const set = (key, fn) => setDb((p) => ({ ...p, [key]: fn(p[key]) }));
+  const activity = (n = 1) => set('studyStats', (s) => {
+    const today = iso();
+    return { ...s, streak: s.lastStudyDate === today ? s.streak : s.lastStudyDate === iso(-1) ? s.streak + 1 : 1, lastStudyDate: today, todayDate: today, todayCount: (s.todayDate === today ? s.todayCount : 0) + n };
   });
+  const submit = (fn) => (e) => { e.preventDefault(); fn(Object.fromEntries(new FormData(e.target)), e.target); };
 
-  // Cloud sync states
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [syncStatus, setSyncStatus] = useState('loading');
+  useEffect(() => { localStorage.setItem('oab_foco_theme', dark ? 'dark' : 'light'); }, [dark]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
 
-  // Timer states (unified: 'exam' = 5h, 'study' = 25m)
-  const [timerMode, setTimerMode] = useState('exam');
-  const [secondsLeft, setSecondsLeft] = useState(5 * 3600);
-  const [timerRunning, setTimerRunning] = useState(false);
-
-  // UI states - Disciplines
-  const [expandedDisciplines, setExpandedDisciplines] = useState({ etica: true });
-  const [newDisciplineName, setNewDisciplineName] = useState('');
-  const [newTopicInputs, setNewTopicInputs] = useState({});
-
-  // UI states - Exams
-  const [selectedExamId, setSelectedExamId] = useState(null);
-  const [userAnswers, setUserAnswers] = useState({});
-  const [lastResult, setLastResult] = useState(null);
-  const [showNewExamForm, setShowNewExamForm] = useState(false);
-  const [newExamForm, setNewExamForm] = useState({
-    title: '',
-    year: new Date().getFullYear().toString(),
-    color: 'Caderno Branco',
-    totalQuestions: 80,
-    answerKeyText: '',
-    ranges: DEFAULT_FGV_RANGES.map((r) => ({ ...r })),
-  });
-
-  // UI states - Schedule
-  const [scheduleForm, setScheduleForm] = useState({
-    day: 'Segunda',
-    discipline: 'Ética Profissional',
-    period: 'Noite',
-  });
-
-  // UI states - Error Notebook
-  const [errorFilter, setErrorFilter] = useState('all'); // 'all' | 'pending' | 'reviewed'
-
-  // UI states - Question Bank & Quick Quiz
-  const [newQuestionForm, setNewQuestionForm] = useState({
-    discipline: 'Ética Profissional',
-    topic: '',
-    statement: '',
-    A: '',
-    B: '',
-    C: '',
-    D: '',
-    correct: 'A',
-    comment: '',
-  });
-  const [showNewQuestionForm, setShowNewQuestionForm] = useState(false);
-  const [quizAnswers, setQuizAnswers] = useState({});
-  const [quickQuiz, setQuickQuiz] = useState(null);
-
-  // Load theme
   useEffect(() => {
-    const savedTheme = localStorage.getItem('oab_foco_theme');
-    if (savedTheme === 'dark') setDarkMode(true);
+    (async () => {
+      let data = null;
+      try {
+        const res = await supabase.from('oab_state').select('data').eq('id', STATE_ID).maybeSingle();
+        if (res.error) throw res.error;
+        data = res.data?.data;
+        cloudOk.current = true;
+      } catch (err) { console.error('Erro ao carregar:', err); }
+      try { data = data || JSON.parse(localStorage.getItem('oab_foco_data')); } catch {}
+      if (data) setDb((p) => ({ ...p, ...data }));
+      setLoaded(true);
+    })();
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('oab_foco_theme', darkMode ? 'dark' : 'light');
-  }, [darkMode]);
-
-  // Countdown timer effect
-  useEffect(() => {
-    if (!timerRunning) return;
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [timerRunning]);
-
-  const switchTimerMode = (mode) => {
-    setTimerRunning(false);
-    setTimerMode(mode);
-    setSecondsLeft(mode === 'exam' ? 5 * 3600 : 25 * 60);
-  };
-
-  const resetTimer = () => {
-    setTimerRunning(false);
-    setSecondsLeft(timerMode === 'exam' ? 5 * 3600 : 25 * 60);
-  };
-
-  const formatTimer = (secs) => {
-    const h = Math.floor(secs / 3600);
-    const m = Math.floor((secs % 3600) / 60);
-    const s = secs % 60;
-    if (h > 0) {
-      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-    }
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  };
-
-  const timerWarning =
-    timerMode === 'exam' && secondsLeft <= 15 * 60
-      ? 'text-rose-600 animate-pulse'
-      : timerMode === 'exam' && secondsLeft <= 60 * 60
-      ? 'text-amber-500'
-      : '';
-
-  // Register daily activity (Streak + Daily Goal)
-  const registerActivity = (amount = 1) => {
-    const today = todayISO();
-    const yesterday = addDaysISO(-1);
-    setStudyStats((prev) => {
-      const sameDay = prev.todayDate === today;
-      const newTodayCount = sameDay ? prev.todayCount + amount : amount;
-      let newStreak = prev.streak;
-      if (prev.lastStudyDate !== today) {
-        newStreak = prev.lastStudyDate === yesterday ? prev.streak + 1 : 1;
-      }
-      return {
-        ...prev,
-        streak: newStreak,
-        lastStudyDate: today,
-        todayCount: newTodayCount,
-        todayDate: today,
-      };
-    });
-  };
-
-  // Load state from Supabase (fallback to localStorage)
-  useEffect(() => {
-    async function loadData() {
-      const applyData = (payload) => {
-        if (Array.isArray(payload.disciplines)) setDisciplines(payload.disciplines);
-        if (Array.isArray(payload.exams)) setExams(payload.exams);
-        if (Array.isArray(payload.attempts)) setAttempts(payload.attempts);
-        if (Array.isArray(payload.errorNotebook)) setErrorNotebook(payload.errorNotebook);
-        if (payload.schedule && typeof payload.schedule === 'object') setSchedule(payload.schedule);
-        if (Array.isArray(payload.questionBank)) setQuestionBank(payload.questionBank);
-        if (payload.studyStats && typeof payload.studyStats === 'object') {
-          const today = todayISO();
-          setStudyStats({
-            ...payload.studyStats,
-            todayCount: payload.studyStats.todayDate === today ? payload.studyStats.todayCount : 0,
-            todayDate: today,
-          });
-        }
-      };
-
+    if (!loaded) return;
+    localStorage.setItem('oab_foco_data', JSON.stringify(db));
+    if (!cloudOk.current) return setSync('error'); // não sobrescreve a nuvem se a leitura falhou
+    setSync('saving');
+    const t = setTimeout(async () => {
       try {
-        setSyncStatus('loading');
-        const { data, error } = await supabase
-          .from('oab_state')
-          .select('data')
-          .eq('id', STATE_ID)
-          .single();
-
-        if (!error && data && data.data) {
-          applyData(data.data);
-          setSyncStatus('saved');
-        } else {
-          const local = localStorage.getItem('oab_foco_data');
-          if (local) applyData(JSON.parse(local));
-          setSyncStatus('saved');
-        }
-      } catch (err) {
-        console.error('Erro ao carregar do Supabase:', err);
-        const local = localStorage.getItem('oab_foco_data');
-        if (local) applyData(JSON.parse(local));
-        setSyncStatus('error');
-      } finally {
-        setIsLoaded(true);
-      }
-    }
-    loadData();
-  }, []);
-
-  // Save state to localStorage + Supabase
-  useEffect(() => {
-    if (!isLoaded) return;
-
-    const payload = {
-      disciplines,
-      exams,
-      attempts,
-      errorNotebook,
-      schedule,
-      questionBank,
-      studyStats,
-    };
-    localStorage.setItem('oab_foco_data', JSON.stringify(payload));
-
-    setSyncStatus('saving');
-    const timer = setTimeout(async () => {
-      try {
-        const { error } = await supabase.from('oab_state').upsert({
-          id: STATE_ID,
-          data: payload,
-          updated_at: new Date().toISOString(),
-        });
-        if (error) {
-          console.error('Erro ao salvar no Supabase:', error);
-          setSyncStatus('error');
-        } else {
-          setSyncStatus('saved');
-        }
-      } catch (err) {
-        console.error('Erro de rede ao salvar:', err);
-        setSyncStatus('error');
-      }
+        const { error } = await supabase.from('oab_state').upsert({ id: STATE_ID, data: db, updated_at: new Date().toISOString() });
+        setSync(error ? 'error' : 'saved');
+      } catch { setSync('error'); }
     }, 800);
+    return () => clearTimeout(t);
+  }, [db, loaded]);
 
-    return () => clearTimeout(timer);
-  }, [disciplines, exams, attempts, errorNotebook, schedule, questionBank, studyStats, isLoaded]);
+  const topics = disciplines.flatMap((d) => d.topics);
+  const due = disciplines.flatMap((d) => d.topics.flatMap((t) => Object.keys(STAGES).filter((s) => t.reviews?.[s] && !t.reviews[s].done && t.reviews[s].date <= iso()).map((s) => ({ d, t, s }))));
+  const today = st.todayDate === iso() ? st.todayCount : 0;
+  const streak = st.lastStudyDate >= iso(-1) ? st.streak : 0;
+  const pending = errors.filter((e) => e.status === 'pending').length;
 
-  // Overall stats & Spaced Repetition due today
-  const stats = useMemo(() => {
-    let totalChecks = 0;
-    let doneChecks = 0;
-    let theoryDone = 0;
-    let questionsDone = 0;
-    let totalTopics = 0;
-    const dueReviews = [];
-    const today = todayISO();
+  const patchTopic = (did, tid, fn) => set('disciplines', (l) => l.map((d) => (d.id === did ? { ...d, topics: d.topics.map((t) => (t.id === tid ? fn(t) : t)) } : d)));
+  const check = (d, t, field) => {
+    const v = !t[field];
+    patchTopic(d.id, t.id, (x) => ({ ...x, [field]: v, ...(field === 'theory' && { reviews: v ? Object.fromEntries(Object.entries(STAGES).map(([k, n]) => [k, { date: iso(n), done: false }])) : null }) }));
+    if (v) { activity(); setToast(field === 'theory' ? 'Revisões agendadas: 1, 7 e 30 dias' : 'Questões concluídas'); }
+  };
 
-    disciplines.forEach((d) => {
-      d.topics.forEach((t) => {
-        totalTopics += 1;
-        totalChecks += 2;
-        if (t.theory) {
-          doneChecks += 1;
-          theoryDone += 1;
-        }
-        if (t.questions) {
-          doneChecks += 1;
-          questionsDone += 1;
-        }
-        if (t.reviews) {
-          ['r1', 'r7', 'r30'].forEach((stage) => {
-            const rev = t.reviews[stage];
-            if (rev && !rev.done && rev.date <= today) {
-              dueReviews.push({
-                disciplineId: d.id,
-                disciplineName: d.name,
-                topicId: t.id,
-                topicTitle: t.title,
-                stage,
-                stageLabel: stage === 'r1' ? '1 dia' : stage === 'r7' ? '7 dias' : '30 dias',
-                date: rev.date,
-              });
-            }
-          });
-        }
-      });
+  const current = exams.find((e) => e.id === exam?.id);
+  const grade = () => {
+    const total = current.totalQuestions;
+    const marked = Object.keys(exam.answers).length;
+    if (marked < total && !window.confirm(`Há ${total - marked} em branco. Corrigir mesmo assim?`)) return;
+    const details = Array.from({ length: total }, (_, i) => {
+      const m = exam.answers[i], o = current.answerKey[i];
+      const r = (current.ranges?.length ? current.ranges : RANGES).find((x) => i + 1 >= x.start && i + 1 <= x.end);
+      return { number: i + 1, discipline: r?.discipline || 'Geral', marked: m || '-', official: o || '-', status: !m ? 'blank' : m === o ? 'correct' : 'wrong' };
     });
-
-    const overallPercent = totalChecks > 0 ? Math.round((doneChecks / totalChecks) * 100) : 0;
-    const bestScore = attempts.length > 0 ? Math.max(...attempts.map((a) => a.correct)) : 0;
-    const avgScore =
-      attempts.length > 0
-        ? Math.round(attempts.reduce((sum, a) => sum + a.correct, 0) / attempts.length)
-        : 0;
-    const pendingErrors = errorNotebook.filter((e) => e.status === 'pending').length;
-
-    return {
-      totalTopics,
-      theoryDone,
-      questionsDone,
-      overallPercent,
-      bestScore,
-      avgScore,
-      dueReviews,
-      pendingErrors,
-    };
-  }, [disciplines, attempts, errorNotebook]);
-
-  // Handlers - Disciplines & Spaced Repetition
-  const toggleExpand = (id) => {
-    setExpandedDisciplines((prev) => ({ ...prev, [id]: !prev[id] }));
+    const count = (s) => details.filter((d) => d.status === s).length;
+    const correct = count('correct');
+    const attempt = { id: uid('att'), examId: current.id, examTitle: current.title, date: br(iso()), total, correct, wrong: count('wrong'), blank: count('blank'), percent: pct(correct, total), passed: correct >= Math.ceil(total / 2) };
+    const wrongs = details.filter((d) => d.status === 'wrong').map((d) => ({ id: `${uid('err')}-${d.number}`, examTitle: current.title, questionNumber: d.number, discipline: d.discipline, marked: d.marked, official: d.official, reason: '', article: '', status: 'pending', date: br(iso()) }));
+    const by = {};
+    details.forEach((d) => { const b = (by[d.discipline] ||= { name: d.discipline, total: 0, correct: 0 }); b.total++; if (d.status === 'correct') b.correct++; });
+    set('attempts', (l) => [attempt, ...l]);
+    set('errorNotebook', (l) => [...wrongs, ...l]);
+    setExam({ ...exam, result: { ...attempt, details, by: Object.values(by).sort((a, b) => a.correct / a.total - b.correct / b.total) } });
+    activity(2);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const toggleTopicCheck = (disciplineId, topicId, field) => {
-    let becameDone = false;
-    setDisciplines((prev) =>
-      prev.map((d) =>
-        d.id === disciplineId
-          ? {
-              ...d,
-              topics: d.topics.map((t) => {
-                if (t.id !== topicId) return t;
-                const nextVal = !t[field];
-                if (nextVal) becameDone = true;
-                let reviews = t.reviews || null;
-                if (field === 'theory') {
-                  if (nextVal) {
-                    reviews = {
-                      r1: { date: addDaysISO(1), done: false },
-                      r7: { date: addDaysISO(7), done: false },
-                      r30: { date: addDaysISO(30), done: false },
-                    };
-                  } else {
-                    reviews = null;
-                  }
-                }
-                return { ...t, [field]: nextVal, reviews };
-              }),
-            }
-          : d
-      )
-    );
-    if (becameDone) registerActivity(1);
-  };
-
-  const markReviewDone = (disciplineId, topicId, stage) => {
-    setDisciplines((prev) =>
-      prev.map((d) =>
-        d.id === disciplineId
-          ? {
-              ...d,
-              topics: d.topics.map((t) => {
-                if (t.id !== topicId || !t.reviews) return t;
-                return {
-                  ...t,
-                  reviews: {
-                    ...t.reviews,
-                    [stage]: { ...t.reviews[stage], done: true },
-                  },
-                };
-              }),
-            }
-          : d
-      )
-    );
-    registerActivity(1);
-  };
-
-  const handleAddDiscipline = (e) => {
-    e.preventDefault();
-    const name = newDisciplineName.trim();
-    if (!name) return;
-    const newId = 'disc-' + Date.now();
-    setDisciplines((prev) => [...prev, { id: newId, name, highWeight: false, topics: [] }]);
-    setNewDisciplineName('');
-    setExpandedDisciplines((prev) => ({ ...prev, [newId]: true }));
-  };
-
-  const handleDeleteDiscipline = (id) => {
-    setDisciplines((prev) => prev.filter((d) => d.id !== id));
-  };
-
-  const handleAddTopic = (e, disciplineId) => {
-    e.preventDefault();
-    const title = (newTopicInputs[disciplineId] || '').trim();
-    if (!title) return;
-    setDisciplines((prev) =>
-      prev.map((d) =>
-        d.id === disciplineId
-          ? {
-              ...d,
-              topics: [
-                ...d.topics,
-                { id: 'top-' + Date.now(), title, theory: false, questions: false, reviews: null },
-              ],
-            }
-          : d
-      )
-    );
-    setNewTopicInputs((prev) => ({ ...prev, [disciplineId]: '' }));
-  };
-
-  const handleDeleteTopic = (disciplineId, topicId) => {
-    setDisciplines((prev) =>
-      prev.map((d) =>
-        d.id === disciplineId
-          ? { ...d, topics: d.topics.filter((t) => t.id !== topicId) }
-          : d
-      )
-    );
-  };
-
-  // Handlers - Exams & Discipline Breakdown + Auto Error Notebook
-  const selectedExam = exams.find((e) => e.id === selectedExamId) || null;
-
-  const handleStartExam = (examId) => {
-    setSelectedExamId(examId);
-    setUserAnswers({});
-    setLastResult(null);
-  };
-
-  const handleSelectOption = (questionIndex, option) => {
-    setUserAnswers((prev) => ({ ...prev, [questionIndex]: option }));
-  };
-
-  const handleGradeExam = () => {
-    if (!selectedExam) return;
-    let correct = 0;
-    let wrong = 0;
-    let blank = 0;
-    const details = [];
-    const byDiscipline = {};
-    const newErrors = [];
-
-    for (let i = 0; i < selectedExam.totalQuestions; i++) {
-      const qNumber = i + 1;
-      const marked = userAnswers[i] || '';
-      const official = selectedExam.answerKey[i] || '';
-      const disciplineName = getDisciplineForQuestion(selectedExam.ranges, qNumber);
-
-      if (!byDiscipline[disciplineName]) {
-        byDiscipline[disciplineName] = { discipline: disciplineName, total: 0, correct: 0, wrong: 0 };
-      }
-      byDiscipline[disciplineName].total += 1;
-
-      let status = 'blank';
-      if (!marked) {
-        blank += 1;
-      } else if (marked === official) {
-        correct += 1;
-        byDiscipline[disciplineName].correct += 1;
-        status = 'correct';
-      } else {
-        wrong += 1;
-        byDiscipline[disciplineName].wrong += 1;
-        status = 'wrong';
-        newErrors.push({
-          id: `err-${Date.now()}-${qNumber}`,
-          examTitle: selectedExam.title,
-          questionNumber: qNumber,
-          discipline: disciplineName,
-          marked,
-          official,
-          reason: '',
-          article: '',
-          status: 'pending',
-          date: formatDateBR(todayISO()),
-        });
-      }
-
-      details.push({
-        number: qNumber,
-        discipline: disciplineName,
-        marked: marked || '-',
-        official: official || '-',
-        status,
-      });
-    }
-
-    const percent = Math.round((correct / selectedExam.totalQuestions) * 100);
-    const passed = correct >= Math.ceil(selectedExam.totalQuestions * 0.5);
-    const disciplineStats = Object.values(byDiscipline).sort((a, b) => {
-      const pctA = a.total ? a.correct / a.total : 0;
-      const pctB = b.total ? b.correct / b.total : 0;
-      return pctA - pctB;
-    });
-
-    const attempt = {
-      id: 'att-' + Date.now(),
-      examId: selectedExam.id,
-      examTitle: selectedExam.title,
-      date: formatDateBR(todayISO()),
-      total: selectedExam.totalQuestions,
-      correct,
-      wrong,
-      blank,
-      percent,
-      passed,
-    };
-
-    setAttempts((prev) => [attempt, ...prev]);
-    if (newErrors.length > 0) {
-      setErrorNotebook((prev) => [...newErrors, ...prev]);
-    }
-    setLastResult({ ...attempt, details, disciplineStats });
-    registerActivity(2);
-  };
-
-  const handleCreateExam = (e) => {
-    e.preventDefault();
-    const title = newExamForm.title.trim();
-    if (!title) return;
-    const total = Math.max(1, Number(newExamForm.totalQuestions) || 80);
-
-    const cleaned = newExamForm.answerKeyText
-      .toUpperCase()
-      .replace(/[^ABCD]/g, '')
-      .split('');
-
-    const answerKey = Array.from({ length: total }, (_, i) => cleaned[i] || 'A');
-
-    const newExam = {
-      id: 'exam-' + Date.now(),
-      title,
-      year: newExamForm.year || '2026',
-      color: newExamForm.color || 'Caderno Branco',
-      totalQuestions: total,
-      answerKey,
-      ranges: newExamForm.ranges,
-    };
-
-    setExams((prev) => [newExam, ...prev]);
-    setNewExamForm({
-      title: '',
-      year: new Date().getFullYear().toString(),
-      color: 'Caderno Branco',
-      totalQuestions: 80,
-      answerKeyText: '',
-      ranges: DEFAULT_FGV_RANGES.map((r) => ({ ...r })),
-    });
-    setShowNewExamForm(false);
-  };
-
-  const handleDeleteExam = (examId) => {
-    setExams((prev) => prev.filter((e) => e.id !== examId));
-    if (selectedExamId === examId) {
-      setSelectedExamId(null);
-      setLastResult(null);
-    }
-  };
-
-  // Handlers - Error Notebook
-  const updateErrorItem = (id, field, value) => {
-    setErrorNotebook((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
-    );
-  };
-
-  const deleteErrorItem = (id) => {
-    setErrorNotebook((prev) => prev.filter((item) => item.id !== id));
-  };
-
-  // Handlers - Schedule
-  const handleAddScheduleItem = (e) => {
-    e.preventDefault();
-    const { day, discipline, period } = scheduleForm;
-    setSchedule((prev) => ({
-      ...prev,
-      [day]: [
-        ...(prev[day] || []),
-        { id: 'sch-' + Date.now(), discipline, period, done: false },
-      ],
-    }));
-  };
-
-  const toggleScheduleItem = (day, id) => {
-    let becameDone = false;
-    setSchedule((prev) => ({
-      ...prev,
-      [day]: (prev[day] || []).map((item) => {
-        if (item.id !== id) return item;
-        if (!item.done) becameDone = true;
-        return { ...item, done: !item.done };
-      }),
-    }));
-    if (becameDone) registerActivity(1);
-  };
-
-  const deleteScheduleItem = (day, id) => {
-    setSchedule((prev) => ({
-      ...prev,
-      [day]: (prev[day] || []).filter((item) => item.id !== id),
-    }));
-  };
-
-  // Handlers - Question Bank & Quick Quiz
-  const handleAddQuestion = (e) => {
-    e.preventDefault();
-    if (!newQuestionForm.statement.trim()) return;
-    const item = {
-      id: 'qb-' + Date.now(),
-      discipline: newQuestionForm.discipline,
-      topic: newQuestionForm.topic.trim() || 'Geral',
-      statement: newQuestionForm.statement.trim(),
-      options: {
-        A: newQuestionForm.A.trim() || 'Alternativa A',
-        B: newQuestionForm.B.trim() || 'Alternativa B',
-        C: newQuestionForm.C.trim() || 'Alternativa C',
-        D: newQuestionForm.D.trim() || 'Alternativa D',
-      },
-      correct: newQuestionForm.correct,
-      comment: newQuestionForm.comment.trim(),
-    };
-    setQuestionBank((prev) => [item, ...prev]);
-    setNewQuestionForm({
-      ...newQuestionForm,
-      topic: '',
-      statement: '',
-      A: '',
-      B: '',
-      C: '',
-      D: '',
-      comment: '',
-    });
-    setShowNewQuestionForm(false);
-  };
-
-  const startQuickQuiz = (count) => {
-    const shuffled = [...questionBank].sort(() => Math.random() - 0.5).slice(0, count);
-    setQuickQuiz({ questions: shuffled, answers: {}, finished: false });
-  };
-
-  // Theme helper classes
-  const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900';
-  const bgCard = darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200';
-  const textMuted = darkMode ? 'text-slate-400' : 'text-slate-500';
-  const borderSub = darkMode ? 'border-slate-800' : 'border-slate-200';
-  const inputCls = darkMode
-    ? 'bg-slate-800 border-slate-700 text-white'
-    : 'bg-white border-slate-300 text-slate-900';
-
-  const navItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'disciplines', label: 'Disciplinas', icon: BookOpen },
-    { id: 'schedule', label: 'Cronograma', icon: Calendar },
-    { id: 'exams', label: 'Provas & Simulados', icon: FileText },
-    { id: 'errors', label: `Caderno de Erros${stats.pendingErrors > 0 ? ` (${stats.pendingErrors})` : ''}`, icon: AlertCircle },
-    { id: 'questions', label: 'Questões', icon: HelpCircle },
-    { id: 'history', label: 'Histórico', icon: History },
-  ];
-
-  const filteredErrors = errorNotebook.filter((item) => {
-    if (errorFilter === 'pending') return item.status === 'pending';
-    if (errorFilter === 'reviewed') return item.status === 'reviewed';
-    return true;
-  });
+  const NAV = [['home', 'Início', LayoutDashboard], ['disc', 'Disciplinas', BookOpen], ['week', 'Cronograma', Calendar], ['exams', 'Provas', FileText], ['errors', 'Erros', AlertCircle], ['quest', 'Questões', HelpCircle], ['hist', 'Histórico', History]];
+  const SyncIcon = sync === 'saved' ? Cloud : sync === 'error' ? CloudOff : Loader2;
 
   return (
-    <div className={`min-h-screen transition-colors ${bgMain}`}>
-      {/* Header */}
-      <header className={`sticky top-0 z-20 border-b backdrop-blur ${darkMode ? 'bg-slate-900/90 border-slate-800' : 'bg-white/90 border-slate-200'}`}>
-        <div className="max-w-7xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold shadow-sm">
-              OAB
-            </div>
-            <div>
-              <h1 className="font-bold text-base leading-tight">OAB Foco</h1>
-              <p className={`text-xs ${textMuted}`}>1ª Fase • Plataforma Completa</p>
-            </div>
+    <div className={`app min-h-screen md:flex ${dark ? 'dark' : ''}`}>
+      <style>{CSS}</style>
+      <nav className="fixed bottom-0 inset-x-0 z-20 flex overflow-x-auto md:sticky md:top-0 md:h-screen md:w-52 md:flex-col md:p-3 gap-1 border-t md:border-t-0 md:border-r shrink-0" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
+        <h1 className="hidden md:block text-xl font-bold acc px-3 py-3">OAB Foco</h1>
+        {NAV.map(([id, label, Icon]) => (
+          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 rounded-lg px-3 py-2 text-xs md:text-sm font-semibold ${tab === id ? 'on' : 'mut'}`}>
+            <Icon size={18} /><span>{label}{id === 'errors' && pending > 0 && ` (${pending})`}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div className="flex-1 min-w-0 pb-24 md:pb-8">
+        <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 max-w-5xl mx-auto">
+          <Timer />
+          <div className="flex items-center gap-3">
+            <span className="flex items-center gap-1 font-bold text-sm" title="Dias seguidos"><Flame size={16} className="text-orange-500" />{streak}</span>
+            <span className="mut flex items-center gap-1 text-xs" role="status"><SyncIcon size={15} className={sync === 'saving' || sync === 'loading' ? 'animate-spin' : ''} />{{ saved: 'Sincronizado', error: 'Salvo só neste aparelho', saving: 'Salvando', loading: 'Carregando' }[sync]}</span>
+            <button className="btn" aria-label="Alternar tema" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
           </div>
+        </header>
 
-          {/* Unified Floating Timer */}
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${borderSub}`}>
-            <Timer className="w-4 h-4 text-indigo-500" />
-            <select
-              value={timerMode}
-              onChange={(e) => switchTimerMode(e.target.value)}
-              className="bg-transparent font-medium focus:outline-none cursor-pointer"
-            >
-              <option value="exam" className="text-slate-900">Prova (5h)</option>
-              <option value="study" className="text-slate-900">Estudo (25m)</option>
-            </select>
-            <span className={`font-mono font-bold text-sm px-1.5 ${timerWarning}`}>
-              {formatTimer(secondsLeft)}
-            </span>
-            <button
-              onClick={() => setTimerRunning(!timerRunning)}
-              className="p-1 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"
-              title={timerRunning ? 'Pausar' : 'Iniciar'}
-            >
-              {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              onClick={resetTimer}
-              className={`p-1 rounded-lg border ${borderSub} hover:bg-slate-500/10`}
-              title="Zerar cronômetro"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <main className="max-w-5xl mx-auto px-4 space-y-4">
+          <h2 className="text-2xl font-bold">{NAV.find((n) => n[0] === tab)[1]}</h2>
 
-          <div className="flex items-center gap-2">
-            {/* Streak badge */}
-            <div className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${darkMode ? 'bg-orange-950/50 text-orange-400 border-orange-900' : 'bg-orange-50 text-orange-600 border-orange-200'}`}>
-              <Flame className="w-3.5 h-3.5" />
-              <span>{studyStats.streak}d</span>
-            </div>
-
-            {/* Sync badge */}
-            <div
-              className={`hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
-                syncStatus === 'saved'
-                  ? darkMode
-                    ? 'bg-emerald-950/50 text-emerald-400 border-emerald-900'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : syncStatus === 'saving' || syncStatus === 'loading'
-                  ? darkMode
-                    ? 'bg-amber-950/50 text-amber-400 border-amber-900'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                  : darkMode
-                  ? 'bg-rose-950/50 text-rose-400 border-rose-900'
-                  : 'bg-rose-50 text-rose-700 border-rose-200'
-              }`}
-            >
-              {syncStatus === 'loading' && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              {syncStatus === 'saving' && <Save className="w-3.5 h-3.5 animate-pulse" />}
-              {syncStatus === 'saved' && <Cloud className="w-3.5 h-3.5" />}
-              {syncStatus === 'error' && <CloudOff className="w-3.5 h-3.5" />}
-              <span>
-                {syncStatus === 'loading' && 'Carregando...'}
-                {syncStatus === 'saving' && 'Salvando...'}
-                {syncStatus === 'saved' && 'Sincronizado'}
-                {syncStatus === 'error' && 'Salvo local'}
-              </span>
-            </div>
-
-            <button
-              onClick={() => setDarkMode(!darkMode)}
-              className={`p-2 rounded-lg border transition ${darkMode ? 'border-slate-700 hover:bg-slate-800 text-amber-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
-              title="Alternar tema"
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`flex items-center gap-1.5 px-3 py-2.5 text-xs sm:text-sm font-medium border-b-2 whitespace-nowrap transition ${
-                  active
-                    ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
-                    : `border-transparent ${textMuted} hover:text-indigo-500`
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
-        {/* ================= DASHBOARD ================= */}
-        {activeTab === 'dashboard' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <p className={`text-xs font-medium uppercase tracking-wider ${textMuted}`}>Progresso do Edital</p>
-                <p className="text-3xl font-bold mt-2 text-indigo-600">{stats.overallPercent}%</p>
-                <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full mt-3 overflow-hidden">
-                  <div className="bg-indigo-600 h-full rounded-full transition-all" style={{ width: `${stats.overallPercent}%` }} />
-                </div>
-              </div>
-
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <div className="flex justify-between items-start">
-                  <p className={`text-xs font-medium uppercase tracking-wider ${textMuted}`}>Meta Diária</p>
-                  <Target className="w-4 h-4 text-emerald-500" />
-                </div>
-                <p className="text-3xl font-bold mt-2">
-                  {studyStats.todayCount}{' '}
-                  <span className={`text-base font-normal ${textMuted}`}>/ {studyStats.dailyGoal}</span>
-                </p>
-                <div className="flex items-center gap-2 mt-2">
-                  <span className={`text-xs ${textMuted}`}>Alterar meta:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={20}
-                    value={studyStats.dailyGoal}
-                    onChange={(e) =>
-                      setStudyStats((prev) => ({ ...prev, dailyGoal: Math.max(1, Number(e.target.value) || 1) }))
-                    }
-                    className={`w-14 px-2 py-0.5 text-xs rounded border ${inputCls}`}
-                  />
-                </div>
-              </div>
-
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <div className="flex justify-between items-start">
-                  <p className={`text-xs font-medium uppercase tracking-wider ${textMuted}`}>Revisões Pendentes</p>
-                  <Bell className="w-4 h-4 text-amber-500" />
-                </div>
-                <p className="text-3xl font-bold mt-2 text-amber-500">{stats.dueReviews.length}</p>
-                <p className={`text-xs mt-2 ${textMuted}`}>Ciclo 1 / 7 / 30 dias</p>
-              </div>
-
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <p className={`text-xs font-medium uppercase tracking-wider ${textMuted}`}>Melhor Nota (Simulados)</p>
-                <p className="text-3xl font-bold mt-2 text-emerald-600">
-                  {stats.bestScore} <span className={`text-base font-normal ${textMuted}`}>acertos</span>
-                </p>
-                <p className={`text-xs mt-2 ${textMuted}`}>Média: {stats.avgScore} • Corte: 40</p>
-              </div>
-            </div>
-
-            {/* Spaced Repetition Reminders Card */}
-            <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-              <h2 className="font-bold text-lg mb-3 flex items-center gap-2">
-                <Bell className="w-5 h-5 text-amber-500" />
-                Lembretes de Revisão de Hoje (1 / 7 / 30 dias)
-              </h2>
-              {stats.dueReviews.length === 0 ? (
-                <p className={`text-sm ${textMuted}`}>
-                  Nenhuma revisão atrasada ou para hoje! Ao marcar o checkbox de <strong>Teoria</strong> em um assunto, o app agenda automaticamente as revisões de 1, 7 e 30 dias.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {stats.dueReviews.map((rev) => (
-                    <div key={`${rev.topicId}-${rev.stage}`} className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2 ${borderSub}`}>
-                      <div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
-                          Revisão de {rev.stageLabel} • {formatDateBR(rev.date)}
-                        </span>
-                        <p className="font-semibold text-sm mt-1.5">{rev.topicTitle}</p>
-                        <p className={`text-xs ${textMuted}`}>{rev.disciplineName}</p>
-                      </div>
-                      <button
-                        onClick={() => markReviewDone(rev.disciplineId, rev.topicId, rev.stage)}
-                        className="w-full py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition"
-                      >
-                        Marcar como revisado
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
-                  <CheckSquare className="w-5 h-5 text-indigo-600" />
-                  Disciplinas de Alta Incidência
-                </h2>
-                <div className="space-y-3">
-                  {disciplines
-                    .filter((d) => d.highWeight)
-                    .map((d) => {
-                      const total = d.topics.length * 2;
-                      const done = d.topics.reduce((acc, t) => acc + (t.theory ? 1 : 0) + (t.questions ? 1 : 0), 0);
-                      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-                      return (
-                        <div key={d.id}>
-                          <div className="flex justify-between text-sm mb-1">
-                            <span className="font-medium">{d.name}</span>
-                            <span className={textMuted}>{pct}%</span>
-                          </div>
-                          <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                            <div className="bg-indigo-500 h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                </div>
-              </div>
-
-              <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
-                  <Award className="w-5 h-5 text-emerald-600" />
-                  Últimos Simulados
-                </h2>
-                {attempts.length === 0 ? (
-                  <div className={`text-center py-8 ${textMuted}`}>
-                    <FileText className="w-10 h-10 mx-auto mb-2 opacity-40" />
-                    <p className="text-sm">Você ainda não corrigiu nenhuma prova.</p>
-                    <button
-                      onClick={() => setActiveTab('exams')}
-                      className="mt-3 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-lg hover:bg-indigo-700 transition"
-                    >
-                      Ir para Provas & Simulados
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {attempts.slice(0, 5).map((a) => (
-                      <div key={a.id} className={`p-3 rounded-xl border flex items-center justify-between ${borderSub}`}>
-                        <div>
-                          <p className="font-medium text-sm">{a.examTitle}</p>
-                          <p className={`text-xs ${textMuted}`}>{a.date}</p>
-                        </div>
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                            a.passed
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                          }`}
-                        >
-                          {a.correct}/{a.total} ({a.percent}%)
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ================= DISCIPLINES ================= */}
-        {activeTab === 'disciplines' && (
-          <div className="space-y-6">
-            <form onSubmit={handleAddDiscipline} className={`p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row gap-3 ${bgCard}`}>
-              <input
-                type="text"
-                placeholder="Adicionar nova disciplina..."
-                value={newDisciplineName}
-                onChange={(e) => setNewDisciplineName(e.target.value)}
-                className={`flex-1 px-3.5 py-2 rounded-xl border text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputCls}`}
-              />
-              <button
-                type="submit"
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 transition"
-              >
-                <Plus className="w-4 h-4" />
-                Adicionar Disciplina
-              </button>
-            </form>
-
-            <div className="space-y-3">
-              {disciplines.map((d) => {
-                const isExpanded = !!expandedDisciplines[d.id];
-                const total = d.topics.length * 2;
-                const done = d.topics.reduce((acc, t) => acc + (t.theory ? 1 : 0) + (t.questions ? 1 : 0), 0);
-                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-
-                return (
-                  <div key={d.id} className={`rounded-2xl border shadow-sm overflow-hidden ${bgCard}`}>
-                    <div
-                      onClick={() => toggleExpand(d.id)}
-                      className="p-4 flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-500/5 transition"
-                    >
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        {isExpanded ? <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" /> : <ChevronRight className="w-5 h-5 text-slate-400 shrink-0" />}
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-semibold text-sm sm:text-base truncate">{d.name}</h3>
-                            {d.highWeight && (
-                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 font-semibold">
-                                Alta Incidência
-                              </span>
-                            )}
-                          </div>
-                          <p className={`text-xs ${textMuted}`}>{d.topics.length} assunto(s) • {pct}% concluído</p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4 shrink-0">
-                        <div className="hidden sm:block w-28 bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                          <div className="bg-indigo-600 h-full rounded-full transition-all" style={{ width: `${pct}%` }} />
-                        </div>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteDiscipline(d.id);
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition"
-                          title="Excluir disciplina"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div className={`border-t px-4 py-3 space-y-3 ${borderSub}`}>
-                        <div className="space-y-2">
-                          {d.topics.map((t) => (
-                            <div key={t.id} className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl border ${borderSub}`}>
-                              <div>
-                                <span className="text-sm font-medium">{t.title}</span>
-                                {t.reviews && (
-                                  <div className="flex gap-2 mt-1 flex-wrap">
-                                    {['r1', 'r7', 'r30'].map((stage) => {
-                                      const r = t.reviews[stage];
-                                      if (!r) return null;
-                                      return (
-                                        <span
-                                          key={stage}
-                                          className={`text-[10px] px-1.5 py-0.5 rounded border ${
-                                            r.done
-                                              ? 'border-emerald-300 text-emerald-600 dark:border-emerald-900'
-                                              : 'border-amber-300 text-amber-600 dark:border-amber-900'
-                                          }`}
-                                        >
-                                          {stage.toUpperCase()}: {formatDateBR(r.date)} {r.done ? '✓' : ''}
-                                        </span>
-                                      );
-                                    })}
-                                  </div>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-4 shrink-0">
-                                <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={t.theory}
-                                    onChange={() => toggleTopicCheck(d.id, t.id, 'theory')}
-                                    className="w-4 h-4 rounded accent-indigo-600"
-                                  />
-                                  <span>Teoria</span>
-                                </label>
-                                <label className="flex items-center gap-1.5 text-xs cursor-pointer select-none">
-                                  <input
-                                    type="checkbox"
-                                    checked={t.questions}
-                                    onChange={() => toggleTopicCheck(d.id, t.id, 'questions')}
-                                    className="w-4 h-4 rounded accent-emerald-600"
-                                  />
-                                  <span>Questões</span>
-                                </label>
-                                <button onClick={() => handleDeleteTopic(d.id, t.id)} className="p-1 text-slate-400 hover:text-rose-500 transition">
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-
-                        <form onSubmit={(e) => handleAddTopic(e, d.id)} className="flex gap-2 pt-2">
-                          <input
-                            type="text"
-                            placeholder="Novo assunto..."
-                            value={newTopicInputs[d.id] || ''}
-                            onChange={(e) => setNewTopicInputs((prev) => ({ ...prev, [d.id]: e.target.value }))}
-                            className={`flex-1 px-3 py-1.5 rounded-lg border text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 ${inputCls}`}
-                          />
-                          <button type="submit" className="px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 transition">
-                            + Adicionar
-                          </button>
-                        </form>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* ================= SCHEDULE ================= */}
-        {activeTab === 'schedule' && (
-          <div className="space-y-6">
-            <form onSubmit={handleAddScheduleItem} className={`p-4 rounded-2xl border shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3 ${bgCard}`}>
-              <select
-                value={scheduleForm.day}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, day: e.target.value })}
-                className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-              >
-                {DAYS_OF_WEEK.map((day) => (
-                  <option key={day} value={day}>{day}</option>
-                ))}
-              </select>
-              <select
-                value={scheduleForm.discipline}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, discipline: e.target.value })}
-                className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-              >
-                {disciplines.map((d) => (
-                  <option key={d.id} value={d.name}>{d.name}</option>
-                ))}
-              </select>
-              <select
-                value={scheduleForm.period}
-                onChange={(e) => setScheduleForm({ ...scheduleForm, period: e.target.value })}
-                className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-              >
-                <option value="Manhã">Manhã</option>
-                <option value="Tarde">Tarde</option>
-                <option value="Noite">Noite</option>
-              </select>
-              <button type="submit" className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 transition">
-                + Adicionar ao Cronograma
-              </button>
-            </form>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-              {DAYS_OF_WEEK.map((day) => (
-                <div key={day} className={`p-4 rounded-2xl border shadow-sm space-y-3 ${bgCard}`}>
-                  <h3 className="font-bold text-base border-b pb-2 border-slate-200 dark:border-slate-800">{day}</h3>
-                  {(schedule[day] || []).length === 0 ? (
-                    <p className={`text-xs italic ${textMuted}`}>Livre / Descanso</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {(schedule[day] || []).map((item) => (
-                        <div key={item.id} className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${borderSub}`}>
-                          <label className="flex items-start gap-2 cursor-pointer flex-1">
-                            <input
-                              type="checkbox"
-                              checked={item.done}
-                              onChange={() => toggleScheduleItem(day, item.id)}
-                              className="mt-0.5 w-4 h-4 rounded accent-emerald-600"
-                            />
-                            <div className={item.done ? 'line-through opacity-60' : ''}>
-                              <p className="text-xs font-semibold">{item.discipline}</p>
-                              <p className={`text-[10px] ${textMuted}`}>{item.period}</p>
-                            </div>
-                          </label>
-                          <button onClick={() => deleteScheduleItem(day, item.id)} className="text-slate-400 hover:text-rose-500">
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+          {!loaded ? <Empty>Carregando seus estudos…</Empty> : <>
+          {tab === 'home' && <>
+            <section className="card space-y-3">
+              <div className="flex flex-wrap justify-between items-end gap-2"><p><b className="text-5xl acc">{progress(topics)}%</b> <span className="mut">do edital concluído</span></p>
+                <label className="mut text-sm flex items-center gap-2">Meta de hoje: {today} de <input type="number" min={1} max={20} className="inp" style={{ width: 64 }} value={st.dailyGoal} onChange={(e) => set('studyStats', (s) => ({ ...s, dailyGoal: Math.max(1, +e.target.value || 1) }))} /></label></div>
+              <Bar v={progress(topics)} />
+              <p className="mut text-sm">Melhor simulado: <b>{Math.max(0, ...attempts.map((a) => a.correct))}</b> acertos. Média: <b>{attempts.length ? Math.round(attempts.reduce((n, a) => n + a.correct, 0) / attempts.length) : 0}</b>. Corte: 40 de 80.</p>
+            </section>
+            <section className="card space-y-2">
+              <h3 className="font-bold">Revisões de hoje ({due.length})</h3>
+              {!due.length && <p className="mut text-sm">Tudo em dia. Marque “Teoria” em um assunto para agendar revisões.</p>}
+              {due.map(({ d, t, s }) => (
+                <div key={t.id + s} className="flex items-center justify-between gap-3 border-t pt-2" style={{ borderColor: 'var(--line)' }}>
+                  <p className="text-sm"><b>{t.title}</b><br /><span className="mut text-xs">{d.name}, revisão de {STAGES[s]} dia(s), {br(t.reviews[s].date)}</span></p>
+                  <button className="btn" onClick={() => { patchTopic(d.id, t.id, (x) => ({ ...x, reviews: { ...x.reviews, [s]: { ...x.reviews[s], done: true } } })); activity(); setToast('Revisão concluída'); }}><Check size={14} />Revisei</button>
                 </div>
               ))}
+            </section>
+            <section className="card grid sm:grid-cols-2 gap-x-6 gap-y-3">
+              <h3 className="font-bold sm:col-span-2">Alta incidência</h3>
+              {disciplines.filter((d) => d.highWeight).map((d) => (
+                <button key={d.id} className="text-left space-y-1" onClick={() => { setTab('disc'); setOpen(d.id); setQuery(''); }}><span className="flex justify-between text-sm"><span>{d.name}</span><span className="mut">{progress(d.topics)}%</span></span><Bar v={progress(d.topics)} /></button>
+              ))}
+            </section>
+          </>}
+
+          {tab === 'disc' && <>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <label className="flex items-center gap-2"><Search size={16} className="mut" /><input className="inp" placeholder="Buscar disciplina ou assunto" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+              <form className="flex gap-2" onSubmit={submit(({ name }, f) => { const id = uid('disc'); set('disciplines', (l) => [...l, { id, name: name.trim(), highWeight: false, topics: [] }]); setOpen(id); f.reset(); })}><input name="name" required pattern=".*\S.*" className="inp" placeholder="Nova disciplina" /><button className="btn pri" aria-label="Adicionar disciplina"><Plus size={16} /></button></form>
             </div>
-          </div>
-        )}
-
-        {/* ================= EXAMS & SIMULADOS ================= */}
-        {activeTab === 'exams' && (
-          <div className="space-y-6">
-            {!selectedExam ? (
-              <>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="font-bold text-xl">Provas Passadas & Simulados</h2>
-                    <p className={`text-sm ${textMuted}`}>
-                      Provas completas com análise automática por disciplina e envio de erros para o Caderno de Erros.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setShowNewExamForm(!showNewExamForm)}
-                    className="flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-xl hover:bg-indigo-700 transition"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Nova Prova / Gabarito
+            {disciplines.filter((d) => [d.name, ...d.topics.map((t) => t.title)].join(' ').toLowerCase().includes(query.toLowerCase())).map((d) => (
+              <section key={d.id} className="card space-y-3">
+                <div className="flex items-center gap-2">
+                  <button className="flex-1 text-left space-y-1" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>
+                    <span className="flex justify-between gap-2 text-sm font-semibold"><span>{d.name}{d.highWeight && <Flame size={13} className="inline ml-1 text-orange-500" aria-label="Alta incidência" />}</span><span className="mut">{progress(d.topics)}% <ChevronDown size={15} className={`inline transition-transform ${open === d.id ? 'rotate-180' : ''}`} /></span></span><Bar v={progress(d.topics)} />
                   </button>
+                  <Del label={`Excluir ${d.name}`} onClick={() => set('disciplines', (l) => l.filter((x) => x.id !== d.id))} />
                 </div>
-
-                {showNewExamForm && (
-                  <form onSubmit={handleCreateExam} className={`p-5 rounded-2xl border shadow-sm space-y-4 ${bgCard}`}>
-                    <h3 className="font-semibold">Cadastrar Nova Prova</h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      <input
-                        type="text"
-                        required
-                        placeholder="Nome (ex.: 41º Exame OAB)"
-                        value={newExamForm.title}
-                        onChange={(e) => setNewExamForm({ ...newExamForm, title: e.target.value })}
-                        className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Ano"
-                        value={newExamForm.year}
-                        onChange={(e) => setNewExamForm({ ...newExamForm, year: e.target.value })}
-                        className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Caderno (ex.: Branco)"
-                        value={newExamForm.color}
-                        onChange={(e) => setNewExamForm({ ...newExamForm, color: e.target.value })}
-                        className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        placeholder="Qtd. questões"
-                        value={newExamForm.totalQuestions}
-                        onChange={(e) => setNewExamForm({ ...newExamForm, totalQuestions: e.target.value })}
-                        className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                      />
-                    </div>
-                    <div>
-                      <label className={`block text-xs font-medium mb-1 ${textMuted}`}>
-                        Gabarito Oficial (cole a sequência de letras A, B, C, D)
-                      </label>
-                      <textarea
-                        rows={2}
-                        placeholder="Ex.: ABCDABCD..."
-                        value={newExamForm.answerKeyText}
-                        onChange={(e) => setNewExamForm({ ...newExamForm, answerKeyText: e.target.value })}
-                        className={`w-full px-3 py-2 rounded-xl border text-sm font-mono ${inputCls}`}
-                      />
-                    </div>
-                    <div className={`text-xs p-3 rounded-xl border ${borderSub} ${textMuted}`}>
-                      A divisão padrão FGV (1–8 Ética, 9–10 Filosofia, 11–16 Constitucional...) será aplicada automaticamente para gerar o relatório por disciplina.
-                    </div>
-                    <div className="flex justify-end gap-2">
-                      <button type="button" onClick={() => setShowNewExamForm(false)} className={`px-4 py-2 rounded-xl text-sm border ${borderSub}`}>
-                        Cancelar
-                      </button>
-                      <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700">
-                        Salvar Prova
-                      </button>
-                    </div>
-                  </form>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {exams.map((exam) => (
-                    <div key={exam.id} className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between gap-4 ${bgCard}`}>
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <h3 className="font-bold text-lg">{exam.title}</h3>
-                          <p className={`text-xs mt-1 ${textMuted}`}>{exam.year} • {exam.color} • {exam.totalQuestions} questões</p>
-                        </div>
-                        <button onClick={() => handleDeleteExam(exam.id)} className="p-1.5 text-slate-400 hover:text-rose-500 transition">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <button
-                        onClick={() => handleStartExam(exam.id)}
-                        className="w-full py-2.5 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700 transition"
-                      >
-                        Abrir Cartão-Resposta
-                      </button>
+                {(open === d.id || query) && <>
+                  {d.topics.map((t) => (
+                    <div key={t.id} className="flex flex-wrap items-center gap-3 border-t pt-2 text-sm" style={{ borderColor: 'var(--line)' }}>
+                      <div className="flex-1 min-w-[12rem]">{t.title}{t.reviews && <p className="text-xs flex flex-wrap gap-2">{Object.keys(STAGES).map((s) => t.reviews[s] && <span key={s} className={t.reviews[s].done ? 'ok' : 'mut'}>{STAGES[s]}d: {br(t.reviews[s].date)}{t.reviews[s].done && ' ✓'}</span>)}</p>}</div>
+                      {[['theory', 'Teoria'], ['questions', 'Questões']].map(([f, l]) => <button key={f} aria-pressed={!!t[f]} className={`btn ${t[f] ? 'pri' : ''}`} onClick={() => check(d, t, f)}>{t[f] && <Check size={13} />}{l}</button>)}
+                      <Del label="Excluir assunto" onClick={() => set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: x.topics.filter((y) => y.id !== t.id) } : x)))} />
                     </div>
                   ))}
-                </div>
-              </>
-            ) : (
-              <div className="space-y-6">
-                <div className={`p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgCard}`}>
-                  <div>
-                    <button
-                      onClick={() => {
-                        setSelectedExamId(null);
-                        setLastResult(null);
-                      }}
-                      className="text-xs text-indigo-600 dark:text-indigo-400 font-medium hover:underline mb-1 inline-block"
-                    >
-                      ← Voltar para lista de provas
-                    </button>
-                    <h2 className="font-bold text-xl">{selectedExam.title}</h2>
-                    <p className={`text-xs ${textMuted}`}>{Object.keys(userAnswers).length} de {selectedExam.totalQuestions} marcadas</p>
-                  </div>
+                  <form className="flex gap-2" onSubmit={submit(({ title }, f) => { set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: [...x.topics, { id: uid('top'), title: title.trim(), theory: false, questions: false, reviews: null }] } : x))); f.reset(); })}><input name="title" required pattern=".*\S.*" className="inp" placeholder="Novo assunto" /><button className="btn">Adicionar</button></form>
+                </>}
+              </section>
+            ))}
+          </>}
 
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => {
-                        setUserAnswers({});
-                        setLastResult(null);
-                      }}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border text-sm ${borderSub}`}
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      Limpar
-                    </button>
-                    <button
-                      onClick={handleGradeExam}
-                      className="flex items-center gap-1.5 px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700 transition"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      Corrigir Prova
-                    </button>
-                  </div>
-                </div>
-
-                {lastResult && (
-                  <div className={`p-5 rounded-2xl border shadow-sm space-y-5 ${bgCard}`}>
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div>
-                        <span
-                          className={`inline-block px-3 py-1 rounded-full text-xs font-bold mb-2 ${
-                            lastResult.passed
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                          }`}
-                        >
-                          {lastResult.passed ? 'APROVADO (≥ 50%)' : 'ABAIXO DA NOTA DE CORTE (< 50%)'}
-                        </span>
-                        <h3 className="text-2xl font-bold">
-                          {lastResult.correct} acertos de {lastResult.total} ({lastResult.percent}%)
-                        </h3>
-                        <p className={`text-xs mt-1 ${textMuted}`}>
-                          Todas as {lastResult.wrong} questões erradas foram enviadas automaticamente para o Caderno de Erros.
-                        </p>
-                      </div>
-                      <div className="flex gap-4 text-sm">
-                        <div className="text-center">
-                          <p className="font-bold text-emerald-600 text-lg">{lastResult.correct}</p>
-                          <p className={`text-xs ${textMuted}`}>Acertos</p>
-                        </div>
-                        <div className="text-center">
-                          <p className="font-bold text-rose-600 text-lg">{lastResult.wrong}</p>
-                          <p className={`text-xs ${textMuted}`}>Erros</p>
-                        </div>
-                        <div className="text-center">
-                          <p className="font-bold text-slate-400 text-lg">{lastResult.blank}</p>
-                          <p className={`text-xs ${textMuted}`}>Branco</p>
-                        </div>
-                      </div>
+          {tab === 'week' && <>
+            <form className="card grid sm:grid-cols-4 gap-2" onSubmit={submit(({ day, discipline, period }) => { set('schedule', (s) => ({ ...s, [day]: [...(s[day] || []), { id: uid('sch'), discipline, period, done: false }] })); setToast('Adicionado ao cronograma'); })}>
+              <Select name="day" options={DAYS} /><Select name="discipline" options={names} /><Select name="period" options={['Manhã', 'Tarde', 'Noite']} /><button className="btn pri"><Plus size={15} />Adicionar</button>
+            </form>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {DAYS.map((day) => (
+                <section key={day} className="card space-y-2"><h3 className="font-bold">{day}</h3>
+                  {!schedule[day]?.length && <p className="mut text-xs">Livre</p>}
+                  {schedule[day]?.map((i) => (
+                    <div key={i.id} className="flex items-center gap-2">
+                      <label className={`flex-1 flex items-center gap-2 text-sm cursor-pointer ${i.done ? 'line-through mut' : ''}`}><input type="checkbox" checked={i.done} onChange={() => { set('schedule', (s) => ({ ...s, [day]: s[day].map((x) => (x.id === i.id ? { ...x, done: !x.done } : x)) })); if (!i.done) activity(); }} /><span>{i.discipline}<br /><small className="mut">{i.period}</small></span></label>
+                      <Del label="Excluir horário" onClick={() => set('schedule', (s) => ({ ...s, [day]: s[day].filter((x) => x.id !== i.id) }))} />
                     </div>
-
-                    {/* Breakdown by discipline */}
-                    {lastResult.disciplineStats && (
-                      <div className={`pt-4 border-t ${borderSub}`}>
-                        <h4 className="font-bold text-sm mb-3">Desempenho por Disciplina (do menor para o maior)</h4>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                          {lastResult.disciplineStats.map((ds) => {
-                            const pct = ds.total > 0 ? Math.round((ds.correct / ds.total) * 100) : 0;
-                            return (
-                              <div key={ds.discipline} className={`p-2.5 rounded-xl border ${borderSub}`}>
-                                <div className="flex justify-between text-xs font-medium mb-1">
-                                  <span className="truncate pr-2">{ds.discipline}</span>
-                                  <span>{ds.correct}/{ds.total} ({pct}%)</span>
-                                </div>
-                                <div className="w-full bg-slate-200 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full ${pct >= 50 ? 'bg-emerald-500' : 'bg-rose-500'}`}
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    <div className={`max-h-72 overflow-y-auto grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2 pt-3 border-t ${borderSub}`}>
-                      {lastResult.details.map((item) => (
-                        <div
-                          key={item.number}
-                          className={`p-2 rounded-lg border text-xs flex items-center justify-between ${
-                            item.status === 'correct'
-                              ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-900 dark:bg-emerald-950/30'
-                              : item.status === 'wrong'
-                              ? 'border-rose-300 bg-rose-50/70 dark:border-rose-900 dark:bg-rose-950/30'
-                              : borderSub
-                          }`}
-                        >
-                          <span className="font-bold">Q{item.number}</span>
-                          <span>{item.marked} / <strong>{item.official}</strong></span>
-                          {item.status === 'correct' && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
-                          {item.status === 'wrong' && <XCircle className="w-3.5 h-3.5 text-rose-600" />}
-                          {item.status === 'blank' && <MinusCircle className="w-3.5 h-3.5 text-slate-400" />}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                    {Array.from({ length: selectedExam.totalQuestions }, (_, i) => (
-                      <div key={i} className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${borderSub}`}>
-                        <span className="font-bold text-xs w-7">{String(i + 1).padStart(2, '0')}</span>
-                        <div className="flex gap-1.5">
-                          {['A', 'B', 'C', 'D'].map((opt) => {
-                            const selected = userAnswers[i] === opt;
-                            return (
-                              <button
-                                key={opt}
-                                onClick={() => handleSelectOption(i, opt)}
-                                className={`w-7 h-7 rounded-full text-xs font-semibold transition border ${
-                                  selected
-                                    ? 'bg-indigo-600 text-white border-indigo-600'
-                                    : darkMode
-                                    ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                                    : 'border-slate-300 hover:bg-slate-100 text-slate-700'
-                                }`}
-                              >
-                                {opt}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ================= ERROR NOTEBOOK ================= */}
-        {activeTab === 'errors' && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold text-xl">Caderno de Erros</h2>
-                <p className={`text-sm ${textMuted}`}>
-                  Questões erradas nas provas aparecem aqui automaticamente para você anotar o motivo e o artigo de lei.
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {['all', 'pending', 'reviewed'].map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => setErrorFilter(f)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border ${
-                      errorFilter === f ? 'bg-indigo-600 text-white border-indigo-600' : borderSub
-                    }`}
-                  >
-                    {f === 'all' ? 'Todos' : f === 'pending' ? 'Pendentes' : 'Revisados'}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {filteredErrors.length === 0 ? (
-              <div className={`p-8 rounded-2xl border text-center ${bgCard} ${textMuted}`}>
-                Nenhuma questão encontrada neste filtro.
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {filteredErrors.map((err) => (
-                  <div key={err.id} className={`p-4 rounded-2xl border shadow-sm space-y-3 ${bgCard}`}>
-                    <div className="flex justify-between items-start gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
-                          {err.examTitle} • Q{err.questionNumber}
-                        </span>
-                        <h3 className="font-semibold text-sm mt-1">{err.discipline}</h3>
-                        <p className={`text-xs ${textMuted}`}>
-                          Você marcou <strong>{err.marked}</strong> • Gabarito <strong>{err.official}</strong> ({err.date})
-                        </p>
-                      </div>
-                      <button onClick={() => deleteErrorItem(err.id)} className="text-slate-400 hover:text-rose-500">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Artigo de lei / Súmula (ex.: Art. 7º Estatuto OAB)"
-                      value={err.article}
-                      onChange={(e) => updateErrorItem(err.id, 'article', e.target.value)}
-                      className={`w-full px-3 py-1.5 rounded-lg border text-xs ${inputCls}`}
-                    />
-                    <textarea
-                      rows={2}
-                      placeholder="Por que você errou? (falta de atenção, não sabia o prazo, pegadinha...)"
-                      value={err.reason}
-                      onChange={(e) => updateErrorItem(err.id, 'reason', e.target.value)}
-                      className={`w-full px-3 py-1.5 rounded-lg border text-xs ${inputCls}`}
-                    />
-                    <button
-                      onClick={() => updateErrorItem(err.id, 'status', err.status === 'pending' ? 'reviewed' : 'pending')}
-                      className={`w-full py-1.5 rounded-lg text-xs font-semibold transition ${
-                        err.status === 'reviewed'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                          : 'bg-amber-500 text-white hover:bg-amber-600'
-                      }`}
-                    >
-                      {err.status === 'reviewed' ? '✓ Revisado' : 'Marcar como revisado'}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ================= QUESTION BANK & QUICK QUIZ ================= */}
-        {activeTab === 'questions' && (
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-bold text-xl">Banco de Questões & Simulados Rápidos</h2>
-                <p className={`text-sm ${textMuted}`}>
-                  Cadastre questões comentadas por disciplina e gere simulados rápidos para treinar.
-                </p>
-              </div>
-              <div className="flex gap-2 flex-wrap">
-                <button
-                  onClick={() => startQuickQuiz(10)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs sm:text-sm font-medium rounded-xl hover:bg-emerald-700 transition"
-                >
-                  <Zap className="w-4 h-4" />
-                  Simulado Rápido (até 10q)
-                </button>
-                <button
-                  onClick={() => setShowNewQuestionForm(!showNewQuestionForm)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white text-xs sm:text-sm font-medium rounded-xl hover:bg-indigo-700 transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  Nova Questão
-                </button>
-              </div>
-            </div>
-
-            {quickQuiz && (
-              <div className={`p-5 rounded-2xl border shadow-sm space-y-4 ${bgCard}`}>
-                <div className="flex justify-between items-center">
-                  <h3 className="font-bold text-lg">Simulado Rápido ({quickQuiz.questions.length} questões)</h3>
-                  <button onClick={() => setQuickQuiz(null)} className="text-xs text-rose-500 font-medium">Fechar</button>
-                </div>
-                {quickQuiz.questions.map((q, idx) => {
-                  const chosen = quickQuiz.answers[q.id];
-                  return (
-                    <div key={q.id} className={`p-4 rounded-xl border space-y-2 ${borderSub}`}>
-                      <p className="text-xs font-bold text-indigo-500">{idx + 1}. {q.discipline} • {q.topic}</p>
-                      <p className="text-sm font-medium">{q.statement}</p>
-                      <div className="space-y-1.5 pt-1">
-                        {['A', 'B', 'C', 'D'].map((opt) => (
-                          <button
-                            key={opt}
-                            onClick={() =>
-                              setQuickQuiz((prev) => ({ ...prev, answers: { ...prev.answers, [q.id]: opt } }))
-                            }
-                            className={`w-full text-left px-3 py-2 rounded-lg border text-xs transition ${
-                              chosen === opt ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40' : borderSub
-                            }`}
-                          >
-                            <strong>{opt})</strong> {q.options[opt]}
-                          </button>
-                        ))}
-                      </div>
-                      {quickQuiz.finished && (
-                        <p className={`text-xs font-semibold pt-1 ${chosen === q.correct ? 'text-emerald-600' : 'text-rose-600'}`}>
-                          {chosen === q.correct ? '✓ Correta!' : `✗ Errada. Gabarito: ${q.correct}.`} {q.comment}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-                {!quickQuiz.finished && (
-                  <button
-                    onClick={() => {
-                      setQuickQuiz((prev) => ({ ...prev, finished: true }));
-                      registerActivity(1);
-                    }}
-                    className="px-5 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold hover:bg-emerald-700"
-                  >
-                    Ver Resultado do Simulado Rápido
-                  </button>
-                )}
-              </div>
-            )}
-
-            {showNewQuestionForm && (
-              <form onSubmit={handleAddQuestion} className={`p-5 rounded-2xl border shadow-sm space-y-3 ${bgCard}`}>
-                <h3 className="font-semibold">Cadastrar Nova Questão</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <select
-                    value={newQuestionForm.discipline}
-                    onChange={(e) => setNewQuestionForm({ ...newQuestionForm, discipline: e.target.value })}
-                    className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                  >
-                    {disciplines.map((d) => (
-                      <option key={d.id} value={d.name}>{d.name}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    placeholder="Assunto"
-                    value={newQuestionForm.topic}
-                    onChange={(e) => setNewQuestionForm({ ...newQuestionForm, topic: e.target.value })}
-                    className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                  />
-                  <select
-                    value={newQuestionForm.correct}
-                    onChange={(e) => setNewQuestionForm({ ...newQuestionForm, correct: e.target.value })}
-                    className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                  >
-                    <option value="A">Gabarito: A</option>
-                    <option value="B">Gabarito: B</option>
-                    <option value="C">Gabarito: C</option>
-                    <option value="D">Gabarito: D</option>
-                  </select>
-                </div>
-                <textarea
-                  required
-                  rows={3}
-                  placeholder="Enunciado da questão..."
-                  value={newQuestionForm.statement}
-                  onChange={(e) => setNewQuestionForm({ ...newQuestionForm, statement: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {['A', 'B', 'C', 'D'].map((opt) => (
-                    <input
-                      key={opt}
-                      type="text"
-                      placeholder={`Alternativa ${opt}`}
-                      value={newQuestionForm[opt]}
-                      onChange={(e) => setNewQuestionForm({ ...newQuestionForm, [opt]: e.target.value })}
-                      className={`px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                    />
                   ))}
-                </div>
-                <input
-                  type="text"
-                  placeholder="Comentário / Fundamentação legal (opcional)"
-                  value={newQuestionForm.comment}
-                  onChange={(e) => setNewQuestionForm({ ...newQuestionForm, comment: e.target.value })}
-                  className={`w-full px-3 py-2 rounded-xl border text-sm ${inputCls}`}
-                />
-                <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setShowNewQuestionForm(false)} className={`px-4 py-2 rounded-xl text-sm border ${borderSub}`}>Cancelar</button>
-                  <button type="submit" className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-medium hover:bg-indigo-700">Salvar Questão</button>
-                </div>
+                </section>
+              ))}
+            </div>
+          </>}
+
+          {tab === 'exams' && !current && <>
+            <button className="btn pri" onClick={() => setForm(!form)}><Plus size={15} />Nova prova</button>
+            {form && (
+              <form className="card grid sm:grid-cols-2 gap-2" onSubmit={submit((v) => {
+                const total = +v.total, key = v.key.toUpperCase().replace(/[^ABCD]/g, '').split('');
+                if (key.length !== total) return setToast(`O gabarito tem ${key.length} letras; são necessárias ${total}`);
+                set('exams', (l) => [{ id: uid('exam'), title: v.title, year: v.year, color: v.color, totalQuestions: total, answerKey: key, ranges: RANGES }, ...l]);
+                setForm(false); setToast('Prova salva');
+              })}>
+                <input name="title" required className="inp" placeholder="Nome da prova" /><input name="year" className="inp" defaultValue={new Date().getFullYear()} aria-label="Ano" />
+                <input name="color" className="inp" defaultValue="Caderno Branco" aria-label="Caderno" /><input name="total" type="number" min={1} max={200} className="inp" defaultValue={80} aria-label="Quantidade de questões" />
+                <textarea name="key" required rows={2} className="inp sm:col-span-2" placeholder="Gabarito oficial: ABCDABCD…" />
+                <p className="mut text-xs sm:col-span-2">A divisão por disciplina segue o padrão FGV. Questões anuladas exigem uma letra qualquer.</p>
+                <button className="btn pri sm:col-span-2">Salvar prova</button>
               </form>
             )}
+            <div className="grid sm:grid-cols-2 gap-3">
+              {exams.map((e) => (
+                <section key={e.id} className="card space-y-3">
+                  <div className="flex justify-between gap-2"><div><h3 className="font-bold">{e.title}</h3><p className="mut text-xs">{e.year}, {e.color}, {e.totalQuestions} questões</p>{DEMO.includes(e.id) && <p className="bad text-xs font-semibold">Demonstração: gabarito fictício</p>}</div><Del label="Excluir prova" onClick={() => set('exams', (l) => l.filter((x) => x.id !== e.id))} /></div>
+                  <button className="btn pri w-full" onClick={() => setExam({ id: e.id, answers: {} })}>Abrir cartão-resposta</button>
+                </section>
+              ))}
+            </div>
+          </>}
 
-            <div className="space-y-4">
-              {questionBank.map((q) => {
-                const chosen = quizAnswers[q.id];
+          {tab === 'exams' && current && <>
+            <div className="card sticky top-2 z-10 flex flex-wrap items-center gap-2">
+              <button className="btn" aria-label="Voltar" onClick={() => setExam(null)}><ArrowLeft size={15} /></button>
+              <div className="flex-1"><b className="text-sm">{current.title}</b><p className="mut text-xs">{Object.keys(exam.answers).length} de {current.totalQuestions} marcadas</p></div>
+              <button className="btn" onClick={() => setExam({ id: current.id, answers: {} })}>Limpar</button>
+              <button className="btn pri" disabled={!!exam.result} onClick={grade}>Corrigir</button>
+              <div className="w-full"><Bar v={pct(Object.keys(exam.answers).length, current.totalQuestions)} /></div>
+            </div>
+            {exam.result && (
+              <section className="card space-y-3">
+                <h3 className={`text-2xl font-bold ${exam.result.passed ? 'ok' : 'bad'}`}>{exam.result.correct}/{exam.result.total} ({exam.result.percent}%) {exam.result.passed ? 'Aprovado' : 'Abaixo do corte'}</h3>
+                <p className="mut text-sm">{exam.result.wrong} erradas (enviadas ao caderno) e {exam.result.blank} em branco.</p>
+                <div className="grid sm:grid-cols-2 gap-3">{exam.result.by.map((b) => <div key={b.name} className="text-xs space-y-1"><p className="flex justify-between"><span>{b.name}</span><span>{b.correct}/{b.total}</span></p><Bar v={pct(b.correct, b.total)} /></div>)}</div>
+              </section>
+            )}
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {Array.from({ length: current.totalQuestions }, (_, i) => {
+                const r = exam.result?.details[i];
                 return (
-                  <div key={q.id} className={`p-5 rounded-2xl border shadow-sm space-y-3 ${bgCard}`}>
-                    <div className="flex justify-between items-start gap-2">
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                        {q.discipline} • {q.topic}
-                      </span>
-                      <button
-                        onClick={() => setQuestionBank((prev) => prev.filter((item) => item.id !== q.id))}
-                        className="text-slate-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <p className="text-sm font-medium">{q.statement}</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {['A', 'B', 'C', 'D'].map((opt) => {
-                        const isChosen = chosen === opt;
-                        const isCorrect = opt === q.correct;
-                        let style = borderSub;
-                        if (chosen) {
-                          if (isCorrect) style = 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30';
-                          else if (isChosen) style = 'border-rose-500 bg-rose-50/70 dark:bg-rose-950/30';
-                        }
-                        return (
-                          <button
-                            key={opt}
-                            onClick={() => setQuizAnswers((prev) => ({ ...prev, [q.id]: opt }))}
-                            className={`text-left px-3 py-2 rounded-xl border text-xs transition ${style}`}
-                          >
-                            <strong>{opt})</strong> {q.options[opt]}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {chosen && (
-                      <p className={`text-xs font-medium ${chosen === q.correct ? 'text-emerald-600' : 'text-rose-600'}`}>
-                        {chosen === q.correct ? '✓ Resposta correta!' : `✗ Incorreta. Gabarito: ${q.correct}.`} {q.comment}
-                      </p>
-                    )}
+                  <div key={i} className="card flex items-center gap-2" style={{ padding: '.5rem', borderColor: r && r.status !== 'blank' ? `var(--${r.status === 'correct' ? 'ok' : 'bad'})` : undefined }}>
+                    <b className="text-xs w-6">{i + 1}</b>
+                    {ABCD.map((o) => <button key={o} disabled={!!exam.result} aria-pressed={exam.answers[i] === o} className={`w-8 h-8 rounded-full border text-xs font-bold ${exam.answers[i] === o ? 'on' : ''}`} style={{ borderColor: 'var(--line)' }} onClick={() => setExam((x) => ({ ...x, answers: { ...x.answers, [i]: o } }))}>{o}</button>)}
+                    {r && <small className="ml-auto mut">{r.official}</small>}
                   </div>
                 );
               })}
             </div>
-          </div>
-        )}
+          </>}
 
-        {/* ================= HISTORY ================= */}
-        {activeTab === 'history' && (
-          <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
-            <h2 className="font-bold text-xl mb-4">Histórico de Desempenho</h2>
-            {attempts.length === 0 ? (
-              <p className={`text-sm ${textMuted}`}>Nenhuma tentativa registrada ainda.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead>
-                    <tr className={`border-b ${borderSub} ${textMuted} text-xs uppercase`}>
-                      <th className="py-3 pr-4">Prova</th>
-                      <th className="py-3 px-4">Data</th>
-                      <th className="py-3 px-4">Acertos</th>
-                      <th className="py-3 px-4">Erros</th>
-                      <th className="py-3 px-4">Em branco</th>
-                      <th className="py-3 pl-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {attempts.map((a) => (
-                      <tr key={a.id} className={`border-b last:border-0 ${borderSub}`}>
-                        <td className="py-3 pr-4 font-medium">{a.examTitle}</td>
-                        <td className={`py-3 px-4 ${textMuted}`}>{a.date}</td>
-                        <td className="py-3 px-4 font-semibold text-emerald-600">{a.correct}/{a.total} ({a.percent}%)</td>
-                        <td className="py-3 px-4 text-rose-600">{a.wrong}</td>
-                        <td className={`py-3 px-4 ${textMuted}`}>{a.blank}</td>
-                        <td className="py-3 pl-4 text-right">
-                          <span
-                            className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                              a.passed
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                            }`}
-                          >
-                            {a.passed ? 'Aprovado' : 'Abaixo'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+          {tab === 'errors' && <>
+            <div className="flex gap-2">{['Todos', 'Pendentes', 'Revisados'].map((f) => <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
+            {(() => {
+              const list = errors.filter((e) => filter === 'Todos' || (e.status === 'pending') === (filter === 'Pendentes'));
+              const edit = (id, k, v) => set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, [k]: v } : e)));
+              return !list.length ? <Empty>Nada aqui. Os erros dos simulados aparecem automaticamente.</Empty> : (
+                <div className="grid md:grid-cols-2 gap-3">{list.map((e) => (
+                  <section key={e.id} className="card space-y-2">
+                    <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
+                    <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
+                    <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
+                    <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
+                  </section>
+                ))}</div>
+              );
+            })()}
+          </>}
+
+          {tab === 'quest' && <>
+            <div className="flex gap-2 flex-wrap">
+              <button className="btn pri" disabled={!bank.length} onClick={() => setQuiz({ list: [...bank].sort(() => Math.random() - 0.5).slice(0, 10), answers: {}, done: false })}><Zap size={15} />Simulado rápido</button>
+              <button className="btn" onClick={() => setForm(!form)}><Plus size={15} />Nova questão</button>
+              {quiz && <button className="btn" onClick={() => setQuiz(null)}>Fechar simulado</button>}
+            </div>
+            {form && (
+              <form className="card grid sm:grid-cols-2 gap-2" onSubmit={submit((v) => {
+                set('questionBank', (l) => [{ id: uid('qb'), discipline: v.discipline, topic: v.topic.trim() || 'Geral', statement: v.statement.trim(), options: Object.fromEntries(ABCD.map((o) => [o, v[o].trim()])), correct: v.correct, comment: v.comment.trim() }, ...l]);
+                setForm(false); setToast('Questão salva');
+              })}>
+                <Select name="discipline" options={names} /><input name="topic" className="inp" placeholder="Assunto" />
+                <textarea name="statement" required rows={3} className="inp sm:col-span-2" placeholder="Enunciado" />
+                {ABCD.map((o) => <input key={o} name={o} required className="inp" placeholder={`Alternativa ${o}`} />)}
+                <label className="flex items-center gap-2 text-sm">Gabarito<Select name="correct" options={ABCD} /></label><input name="comment" className="inp" placeholder="Fundamentação (opcional)" />
+                <button className="btn pri sm:col-span-2">Salvar questão</button>
+              </form>
             )}
-          </div>
-        )}
-      </main>
+            {quiz ? <>
+              {quiz.list.map((q) => <Question key={q.id} q={q} chosen={quiz.answers[q.id]} reveal={quiz.done} onPick={(o) => !quiz.done && setQuiz((z) => ({ ...z, answers: { ...z.answers, [q.id]: o } }))} />)}
+              {quiz.done
+                ? <p className="card font-bold">Você acertou {quiz.list.filter((q) => quiz.answers[q.id] === q.correct).length} de {quiz.list.length}.</p>
+                : <button className="btn pri" onClick={() => { setQuiz({ ...quiz, done: true }); activity(); }}>Ver resultado</button>}
+            </> : bank.map((q) => <Question key={q.id} q={q} chosen={picks[q.id]} reveal={!!picks[q.id]} onPick={(o) => setPicks((p) => ({ ...p, [q.id]: o }))} onDelete={() => set('questionBank', (l) => l.filter((x) => x.id !== q.id))} />)}
+          </>}
+
+          {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
+            <div className="card overflow-x-auto">
+              <table className="w-full text-sm text-left whitespace-nowrap">
+                <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status'].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+                <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td></tr>)}</tbody>
+              </table>
+            </div>
+          ))}
+          </>}
+        </main>
+      </div>
+      {toast && <div role="status" className="on fixed bottom-20 md:bottom-6 right-4 z-30 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg">{toast}</div>}
     </div>
   );
 }
