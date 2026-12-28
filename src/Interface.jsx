@@ -1,15 +1,18 @@
 import React from 'react';
-import { House, BookOpen, Target, RotateCcw, Shield, ExternalLink, ArrowUp, ArrowDown } from 'lucide-react';
+import { House, BookOpen, Target, Shield, ExternalLink, ArrowUp, ArrowDown } from 'lucide-react';
 
 // [grupo, ícone, [[id da aba, nome]]]
 const GROUPS = [
   ['Hoje', House, [['home', 'Painel']]],
   ['Estudar', BookOpen, [['disc', 'Disciplinas'], ['week', 'Cronograma'], ['law', 'Leis oficiais']]],
-  ['Praticar', Target, [['quest', 'Questões'], ['exams', 'Provas'], ['cards', 'Flashcards']]],
-  ['Revisar', RotateCcw, [['errors', 'Erros'], ['hist', 'Desempenho']]],
+  ['Praticar', Target, [['quest', 'Questões'], ['exams', 'Provas'], ['rev', 'Revisão']]],
   ['Admin', Shield, [['admin', 'Administração']]],
 ];
-const groupOf = (tab) => GROUPS.find((g) => g[2].some((i) => i[0] === tab));
+const mapTab = (tab) => (['errors', 'hist', 'cards'].includes(tab) ? 'rev' : tab);
+const groupOf = (tab) => {
+  const id = mapTab(tab);
+  return GROUPS.find((g) => g[2].some((i) => i[0] === id)) || GROUPS[0];
+};
 
 const STYLE = `
 .app{--bg:#f3f4f7;--acc:#243f8f;--line:#dfe2e9}
@@ -26,6 +29,7 @@ const STYLE = `
 `;
 
 export function Nav({ tab, go, admin, pending }) {
+  const cur = mapTab(tab);
   const groups = GROUPS.filter((g) => admin || g[0] !== 'Admin');
   return (<>
     <style>{STYLE}</style>
@@ -35,8 +39,8 @@ export function Nav({ tab, go, admin, pending }) {
         <div key={name}>
           <p className="mut flex items-center gap-2 px-3 pb-1 text-xs"><Icon size={14} />{name}</p>
           {items.map(([id, label]) => (
-            <button key={id} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} className="item block w-full text-left px-3 py-2 text-sm">
-              {label}{id === 'errors' && pending > 0 && ` (${pending})`}
+            <button key={id} onClick={() => go(id)} aria-current={cur === id ? 'page' : undefined} className="item block w-full text-left px-3 py-2 text-sm">
+              {label}{id === 'rev' && pending > 0 && ` (${pending})`}
             </button>
           ))}
         </div>
@@ -44,7 +48,7 @@ export function Nav({ tab, go, admin, pending }) {
     </aside>
     <nav className="side md:hidden fixed bottom-0 inset-x-0 z-20 flex border-t p-1">
       {groups.map(([name, Icon, items]) => (
-        <button key={name} onClick={() => go(items[0][0])} aria-current={groupOf(tab)?.[0] === name ? 'page' : undefined} className="item flex-1 flex flex-col items-center gap-1 py-2 text-xs">
+        <button key={name} onClick={() => go(items[0][0])} aria-current={groupOf(cur)?.[0] === name ? 'page' : undefined} className="item flex-1 flex flex-col items-center gap-1 py-2 text-xs">
           <Icon size={20} />{name}
         </button>
       ))}
@@ -63,15 +67,16 @@ const LAWS = [
 const Link = ({ href, children }) => <a className="btn" href={href} target="_blank" rel="noreferrer">{children}<ExternalLink size={13} /></a>;
 
 export function SubNav({ tab, go }) {
-  const [name, , items] = groupOf(tab);
+  const cur = mapTab(tab);
+  const [name, , items] = groupOf(cur);
   return (<>
     <h2 className="text-2xl font-bold">{name}</h2>
     {items.length > 1 && <div className="seg flex gap-5 text-sm overflow-x-auto">
-      {items.map(([id, label]) => <button key={id} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>{label}</button>)}
+      {items.map(([id, label]) => <button key={id} onClick={() => go(id)} aria-current={cur === id ? 'page' : undefined}>{label}</button>)}
     </div>}
-    {tab === 'law' && <section className="card space-y-2"><p className="mut text-sm">Textos no site do Planalto.</p>
+    {cur === 'law' && <section className="card space-y-2"><p className="mut text-sm">Textos no site do Planalto.</p>
       <div className="flex flex-wrap gap-2">{LAWS.map(([n, u]) => <Link key={n} href={P + u}>{n}</Link>)}</div></section>}
-    {tab === 'exams' && <div><Link href="https://oab.fgv.br">Provas e gabaritos oficiais (FGV)</Link></div>}
+    {cur === 'exams' && <div><Link href="https://oab.fgv.br">Provas e gabaritos oficiais (FGV)</Link></div>}
   </>);
 }
 
