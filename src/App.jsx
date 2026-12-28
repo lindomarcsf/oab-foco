@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle, History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle, History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft, Layers, Scale, Shield, LogOut } from 'lucide-react';
 import { supabase } from './supabaseClient';
+import { useCloud, Gate, Notices, Chart, Flashcards, VadeMecum, Admin } from './Extras';
 
-const STATE_ID = 'meu-estudo-oab';
 const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const ABCD = ['A', 'B', 'C', 'D'];
 const STAGES = { r1: 1, r7: 7, r30: 30 };
@@ -44,7 +44,10 @@ const INITIAL = {
     const [id, name, p, high, topics] = line.split('|');
     return { id, name, highWeight: high === '1', topics: topics.split(';').map((title, i) => ({ id: p + (i + 1), title, theory: false, questions: false, reviews: null })) };
   }),
-  exams: [40, 39].map((n, k) => ({ id: `exame-${n}`, title: `${n}º Exame de Ordem (FGV)`, year: String(2024 - k), color: 'Caderno Branco (Tipo 1)', totalQuestions: 80, answerKey: Array.from({ length: 80 }, (_, i) => ABCD[(i * 3 + k + 1) % 4]), ranges: RANGES })),
+  exams: [],
+  articles: [['Ética Profissional', 'Art. 7º do Estatuto da OAB'], ['Direito Constitucional', 'Art. 5º da CF/88'], ['Direito Administrativo', 'Art. 14 da Lei 14.133']].map(([discipline, title], i) => ({ id: `art-${i}`, discipline, title, text: '' })),
+  notices: [],
+  law: {},
   attempts: [],
   errorNotebook: [],
   schedule: Object.fromEntries(DAYS.map((d) => [d, []])),
@@ -110,11 +113,9 @@ function Question({ q, chosen, reveal, onPick, onDelete }) {
   );
 }
 
-export function App() {
+function App({ user, profile }) {
+  const admin = profile.role === 'admin';
   const [db, setDb] = useState(INITIAL);
-  const [sync, setSync] = useState('loading');
-  const [loaded, setLoaded] = useState(false);
-  const cloudOk = useRef(false);
   const [dark, setDark] = useState(() => localStorage.getItem('oab_foco_theme') === 'dark');
   const [tab, setTab] = useState('home');
   const [open, setOpen] = useState('etica');
@@ -138,40 +139,15 @@ export function App() {
   useEffect(() => { localStorage.setItem('oab_foco_theme', dark ? 'dark' : 'light'); }, [dark]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
 
-  useEffect(() => {
-    (async () => {
-      let data = null;
-      try {
-        const res = await supabase.from('oab_state').select('data').eq('id', STATE_ID).maybeSingle();
-        if (res.error) throw res.error;
-        data = res.data?.data;
-        cloudOk.current = true;
-      } catch (err) { console.error('Erro ao carregar:', err); }
-      try { data = data || JSON.parse(localStorage.getItem('oab_foco_data')); } catch {}
-      if (data) setDb((p) => ({ ...p, ...data }));
-      setLoaded(true);
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!loaded) return;
-    localStorage.setItem('oab_foco_data', JSON.stringify(db));
-    if (!cloudOk.current) return setSync('error'); // não sobrescreve a nuvem se a leitura falhou
-    setSync('saving');
-    const t = setTimeout(async () => {
-      try {
-        const { error } = await supabase.from('oab_state').upsert({ id: STATE_ID, data: db, updated_at: new Date().toISOString() });
-        setSync(error ? 'error' : 'saved');
-      } catch { setSync('error'); }
-    }, 800);
-    return () => clearTimeout(t);
-  }, [db, loaded]);
+  const { sync, loaded } = useCloud(user, admin, db, setDb, INITIAL);
 
   const topics = disciplines.flatMap((d) => d.topics);
   const due = disciplines.flatMap((d) => d.topics.flatMap((t) => Object.keys(STAGES).filter((s) => t.reviews?.[s] && !t.reviews[s].done && t.reviews[s].date <= iso()).map((s) => ({ d, t, s }))));
   const today = st.todayDate === iso() ? st.todayCount : 0;
   const streak = st.lastStudyDate >= iso(-1) ? st.streak : 0;
   const pending = errors.filter((e) => e.status === 'pending').length;
+  const plan = schedule[DAYS[(new Date().getDay() + 6) % 7]]?.filter((i) => !i.done).length;
+  const alerts = [due.length && `${due.length} revisão(ões) para hoje`, plan && `${plan} item(ns) no cronograma de hoje`, today < st.dailyGoal && `Meta do dia: ${today} de ${st.dailyGoal}`, pending && `${pending} flashcard(s) pendente(s)`, ...db.notices.map((n) => n.text)].filter(Boolean);
 
   const patchTopic = (did, tid, fn) => set('disciplines', (l) => l.map((d) => (d.id === did ? { ...d, topics: d.topics.map((t) => (t.id === tid ? fn(t) : t)) } : d)));
   const check = (d, t, field) => {
@@ -203,7 +179,7 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const NAV = [['home', 'Início', LayoutDashboard], ['disc', 'Disciplinas', BookOpen], ['week', 'Cronograma', Calendar], ['exams', 'Provas', FileText], ['errors', 'Erros', AlertCircle], ['quest', 'Questões', HelpCircle], ['hist', 'Histórico', History]];
+  const NAV = [['home', 'Início', LayoutDashboard], ['disc', 'Disciplinas', BookOpen], ['week', 'Cronograma', Calendar], ['exams', 'Provas', FileText], ['errors', 'Erros', AlertCircle], ['quest', 'Questões', HelpCircle], ['hist', 'Histórico', History], ['cards', 'Flashcards', Layers], ['law', 'Vade Mecum', Scale], ...(admin ? [['admin', 'Admin', Shield]] : [])];
   const SyncIcon = sync === 'saved' ? Cloud : sync === 'error' ? CloudOff : Loader2;
 
   return (
@@ -212,7 +188,7 @@ export function App() {
       <nav className="fixed bottom-0 inset-x-0 z-20 flex overflow-x-auto md:sticky md:top-0 md:h-screen md:w-52 md:flex-col md:p-3 gap-1 border-t md:border-t-0 md:border-r shrink-0" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
         <h1 className="hidden md:block text-xl font-bold acc px-3 py-3">OAB Foco</h1>
         {NAV.map(([id, label, Icon]) => (
-          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`flex-1 md:flex-none flex flex-col md:flex-row items-center gap-1 md:gap-3 rounded-lg px-3 py-2 text-xs md:text-sm font-semibold ${tab === id ? 'on' : 'mut'}`}>
+          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`shrink-0 flex flex-col md:flex-row items-center gap-1 md:gap-3 rounded-lg px-3 py-2 text-xs md:text-sm font-semibold ${tab === id ? 'on' : 'mut'}`}>
             <Icon size={18} /><span>{label}{id === 'errors' && pending > 0 && ` (${pending})`}</span>
           </button>
         ))}
@@ -224,6 +200,8 @@ export function App() {
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1 font-bold text-sm" title="Dias seguidos"><Flame size={16} className="text-orange-500" />{streak}</span>
             <span className="mut flex items-center gap-1 text-xs" role="status"><SyncIcon size={15} className={sync === 'saving' || sync === 'loading' ? 'animate-spin' : ''} />{{ saved: 'Sincronizado', error: 'Salvo só neste aparelho', saving: 'Salvando', loading: 'Carregando' }[sync]}</span>
+            {loaded && <Notices uid={user.id} items={alerts} />}
+            <button className="btn" aria-label="Sair" title="Sair" onClick={() => supabase.auth.signOut()}><LogOut size={15} /></button>
             <button className="btn" aria-label="Alternar tema" onClick={() => setDark(!dark)}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button>
           </div>
         </header>
@@ -260,7 +238,7 @@ export function App() {
           {tab === 'disc' && <>
             <div className="grid sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-2"><Search size={16} className="mut" /><input className="inp" placeholder="Buscar disciplina ou assunto" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
-              <form className="flex gap-2" onSubmit={submit(({ name }, f) => { const id = uid('disc'); set('disciplines', (l) => [...l, { id, name: name.trim(), highWeight: false, topics: [] }]); setOpen(id); f.reset(); })}><input name="name" required pattern=".*\S.*" className="inp" placeholder="Nova disciplina" /><button className="btn pri" aria-label="Adicionar disciplina"><Plus size={16} /></button></form>
+              {admin && <form className="flex gap-2" onSubmit={submit(({ name }, f) => { const id = uid('disc'); set('disciplines', (l) => [...l, { id, name: name.trim(), highWeight: false, topics: [] }]); setOpen(id); f.reset(); })}><input name="name" required pattern=".*\S.*" className="inp" placeholder="Nova disciplina" /><button className="btn pri" aria-label="Adicionar disciplina"><Plus size={16} /></button></form>}
             </div>
             {disciplines.filter((d) => [d.name, ...d.topics.map((t) => t.title)].join(' ').toLowerCase().includes(query.toLowerCase())).map((d) => (
               <section key={d.id} className="card space-y-3">
@@ -268,17 +246,17 @@ export function App() {
                   <button className="flex-1 text-left space-y-1" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>
                     <span className="flex justify-between gap-2 text-sm font-semibold"><span>{d.name}{d.highWeight && <Flame size={13} className="inline ml-1 text-orange-500" aria-label="Alta incidência" />}</span><span className="mut">{progress(d.topics)}% <ChevronDown size={15} className={`inline transition-transform ${open === d.id ? 'rotate-180' : ''}`} /></span></span><Bar v={progress(d.topics)} />
                   </button>
-                  <Del label={`Excluir ${d.name}`} onClick={() => set('disciplines', (l) => l.filter((x) => x.id !== d.id))} />
+                  {admin && <Del label={`Excluir ${d.name}`} onClick={() => set('disciplines', (l) => l.filter((x) => x.id !== d.id))} />}
                 </div>
                 {(open === d.id || query) && <>
                   {d.topics.map((t) => (
                     <div key={t.id} className="flex flex-wrap items-center gap-3 border-t pt-2 text-sm" style={{ borderColor: 'var(--line)' }}>
                       <div className="flex-1 min-w-[12rem]">{t.title}{t.reviews && <p className="text-xs flex flex-wrap gap-2">{Object.keys(STAGES).map((s) => t.reviews[s] && <span key={s} className={t.reviews[s].done ? 'ok' : 'mut'}>{STAGES[s]}d: {br(t.reviews[s].date)}{t.reviews[s].done && ' ✓'}</span>)}</p>}</div>
                       {[['theory', 'Teoria'], ['questions', 'Questões']].map(([f, l]) => <button key={f} aria-pressed={!!t[f]} className={`btn ${t[f] ? 'pri' : ''}`} onClick={() => check(d, t, f)}>{t[f] && <Check size={13} />}{l}</button>)}
-                      <Del label="Excluir assunto" onClick={() => set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: x.topics.filter((y) => y.id !== t.id) } : x)))} />
+                      {admin && <Del label="Excluir assunto" onClick={() => set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: x.topics.filter((y) => y.id !== t.id) } : x)))} />}
                     </div>
                   ))}
-                  <form className="flex gap-2" onSubmit={submit(({ title }, f) => { set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: [...x.topics, { id: uid('top'), title: title.trim(), theory: false, questions: false, reviews: null }] } : x))); f.reset(); })}><input name="title" required pattern=".*\S.*" className="inp" placeholder="Novo assunto" /><button className="btn">Adicionar</button></form>
+                  {admin && <form className="flex gap-2" onSubmit={submit(({ title }, f) => { set('disciplines', (l) => l.map((x) => (x.id === d.id ? { ...x, topics: [...x.topics, { id: uid('top'), title: title.trim(), theory: false, questions: false, reviews: null }] } : x))); f.reset(); })}><input name="title" required pattern=".*\S.*" className="inp" placeholder="Novo assunto" /><button className="btn">Adicionar</button></form>}
                 </>}
               </section>
             ))}
@@ -304,7 +282,7 @@ export function App() {
           </>}
 
           {tab === 'exams' && !current && <>
-            <button className="btn pri" onClick={() => setForm(!form)}><Plus size={15} />Nova prova</button>
+            {admin && <button className="btn pri" onClick={() => setForm(!form)}><Plus size={15} />Nova prova</button>}
             {form && (
               <form className="card grid sm:grid-cols-2 gap-2" onSubmit={submit((v) => {
                 const total = +v.total, key = v.key.toUpperCase().replace(/[^ABCD]/g, '').split('');
@@ -322,7 +300,7 @@ export function App() {
             <div className="grid sm:grid-cols-2 gap-3">
               {exams.map((e) => (
                 <section key={e.id} className="card space-y-3">
-                  <div className="flex justify-between gap-2"><div><h3 className="font-bold">{e.title}</h3><p className="mut text-xs">{e.year}, {e.color}, {e.totalQuestions} questões</p>{DEMO.includes(e.id) && <p className="bad text-xs font-semibold">Demonstração: gabarito fictício</p>}</div><Del label="Excluir prova" onClick={() => set('exams', (l) => l.filter((x) => x.id !== e.id))} /></div>
+                  <div className="flex justify-between gap-2"><div><h3 className="font-bold">{e.title}</h3><p className="mut text-xs">{e.year}, {e.color}, {e.totalQuestions} questões</p>{DEMO.includes(e.id) && <p className="bad text-xs font-semibold">Demonstração: gabarito fictício</p>}</div>{admin && <Del label="Excluir prova" onClick={() => set('exams', (l) => l.filter((x) => x.id !== e.id))} />}</div>
                   <button className="btn pri w-full" onClick={() => setExam({ id: e.id, answers: {} })}>Abrir cartão-resposta</button>
                 </section>
               ))}
@@ -367,6 +345,7 @@ export function App() {
                 <div className="grid md:grid-cols-2 gap-3">{list.map((e) => (
                   <section key={e.id} className="card space-y-2">
                     <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
+                    <input className="inp" placeholder="Dúvida ou enunciado resumido (frente do flashcard)" value={e.doubt || ''} onChange={(ev) => edit(e.id, 'doubt', ev.target.value)} />
                     <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
                     <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
                     <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
@@ -379,7 +358,7 @@ export function App() {
           {tab === 'quest' && <>
             <div className="flex gap-2 flex-wrap">
               <button className="btn pri" disabled={!bank.length} onClick={() => setQuiz({ list: [...bank].sort(() => Math.random() - 0.5).slice(0, 10), answers: {}, done: false })}><Zap size={15} />Simulado rápido</button>
-              <button className="btn" onClick={() => setForm(!form)}><Plus size={15} />Nova questão</button>
+              {admin && <button className="btn" onClick={() => setForm(!form)}><Plus size={15} />Nova questão</button>}
               {quiz && <button className="btn" onClick={() => setQuiz(null)}>Fechar simulado</button>}
             </div>
             {form && (
@@ -399,17 +378,24 @@ export function App() {
               {quiz.done
                 ? <p className="card font-bold">Você acertou {quiz.list.filter((q) => quiz.answers[q.id] === q.correct).length} de {quiz.list.length}.</p>
                 : <button className="btn pri" onClick={() => { setQuiz({ ...quiz, done: true }); activity(); }}>Ver resultado</button>}
-            </> : bank.map((q) => <Question key={q.id} q={q} chosen={picks[q.id]} reveal={!!picks[q.id]} onPick={(o) => setPicks((p) => ({ ...p, [q.id]: o }))} onDelete={() => set('questionBank', (l) => l.filter((x) => x.id !== q.id))} />)}
+            </> : bank.map((q) => <Question key={q.id} q={q} chosen={picks[q.id]} reveal={!!picks[q.id]} onPick={(o) => setPicks((p) => ({ ...p, [q.id]: o }))} onDelete={admin ? () => set('questionBank', (l) => l.filter((x) => x.id !== q.id)) : undefined} />)}
           </>}
 
           {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
+            <>
+            <Chart attempts={attempts} />
+            <button className="btn bad" onClick={() => window.confirm('Apagar todo o histórico?') && set('attempts', () => [])}>Apagar todo o histórico</button>
             <div className="card overflow-x-auto">
               <table className="w-full text-sm text-left whitespace-nowrap">
                 <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status'].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
-                <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td></tr>)}</tbody>
+                <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td><td><Del label="Excluir tentativa" onClick={() => set('attempts', (l) => l.filter((x) => x.id !== a.id))} /></td></tr>)}</tbody>
               </table>
             </div>
+            </>
           ))}
+          {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
+          {tab === 'law' && <VadeMecum admin={admin} articles={db.articles} law={db.law} names={names} setArticles={(f) => set('articles', f)} setLaw={(f) => set('law', f)} />}
+          {tab === 'admin' && admin && <Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} />}
           </>}
         </main>
       </div>
@@ -418,4 +404,6 @@ export function App() {
   );
 }
 
-export default App;
+export default function Root() {
+  return <Gate css={CSS}>{(user, profile) => <App user={user} profile={profile} />}</Gate>;
+}
