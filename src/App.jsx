@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle, History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft, Layers, Scale, Shield, LogOut } from 'lucide-react';
 import { supabase } from './supabaseClient';
-import { useCloud, Gate, Notices, Chart, Flashcards, VadeMecum, Admin } from './Extras';
+import { useCloud, Gate, Notices, Chart, Flashcards, Admin } from './Extras';
 import { Nav, SubNav, AdminPlus } from './Interface';
+import { Simulado } from './Simulado';
 
 const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const ABCD = ['A', 'B', 'C', 'D'];
-const STAGES = { r1: 1, r7: 7, r30: 30 };
 const DEMO = ['exame-40', 'exame-39']; // gabaritos fictícios
 
 // [disciplina, 1ª questão, última]
@@ -129,6 +129,8 @@ function App({ user, profile }) {
   const [toast, setToast] = useState('');
   const { disciplines, exams, attempts, errorNotebook: errors, schedule, questionBank: bank, studyStats: st } = db;
   const names = disciplines.map((d) => d.name);
+  const reminders = db.law?.reminders || [7, 15, 30];
+const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
 
   const set = (key, fn) => setDb((p) => ({ ...p, [key]: fn(p[key]) }));
   const activity = (n = 1) => set('studyStats', (s) => {
@@ -154,7 +156,7 @@ function App({ user, profile }) {
   const check = (d, t, field) => {
     const v = !t[field];
     patchTopic(d.id, t.id, (x) => ({ ...x, [field]: v, ...(field === 'theory' && { reviews: v ? Object.fromEntries(Object.entries(STAGES).map(([k, n]) => [k, { date: iso(n), done: false }])) : null }) }));
-    if (v) { activity(); setToast(field === 'theory' ? 'Revisões agendadas: 1, 7 e 30 dias' : 'Questões concluídas'); }
+    if (v) { activity(); setToast(field === 'theory' ? 'Revisões agendadas: ${reminders.join(', ')} dias' : 'Questões concluídas'); }
   };
 
   const current = exams.find((e) => e.id === exam?.id);
@@ -348,31 +350,11 @@ function App({ user, profile }) {
             })()}
           </>}
 
-          {tab === 'quest' && <>
-            <div className="flex gap-2 flex-wrap">
-              <button className="btn pri" disabled={!bank.length} onClick={() => setQuiz({ list: [...bank].sort(() => Math.random() - 0.5).slice(0, 10), answers: {}, done: false })}><Zap size={15} />Simulado rápido</button>
-              {admin && <button className="btn" onClick={() => setForm(!form)}><Plus size={15} />Nova questão</button>}
-              {quiz && <button className="btn" onClick={() => setQuiz(null)}>Fechar simulado</button>}
-            </div>
-            {form && (
-              <form className="card grid sm:grid-cols-2 gap-2" onSubmit={submit((v) => {
-                set('questionBank', (l) => [{ id: uid('qb'), discipline: v.discipline, topic: v.topic.trim() || 'Geral', statement: v.statement.trim(), options: Object.fromEntries(ABCD.map((o) => [o, v[o].trim()])), correct: v.correct, comment: v.comment.trim() }, ...l]);
-                setForm(false); setToast('Questão salva');
-              })}>
-                <Select name="discipline" options={names} /><input name="topic" className="inp" placeholder="Assunto" />
-                <textarea name="statement" required rows={3} className="inp sm:col-span-2" placeholder="Enunciado" />
-                {ABCD.map((o) => <input key={o} name={o} required className="inp" placeholder={`Alternativa ${o}`} />)}
-                <label className="flex items-center gap-2 text-sm">Gabarito<Select name="correct" options={ABCD} /></label><input name="comment" className="inp" placeholder="Fundamentação (opcional)" />
-                <button className="btn pri sm:col-span-2">Salvar questão</button>
-              </form>
-            )}
-            {quiz ? <>
-              {quiz.list.map((q) => <Question key={q.id} q={q} chosen={quiz.answers[q.id]} reveal={quiz.done} onPick={(o) => !quiz.done && setQuiz((z) => ({ ...z, answers: { ...z.answers, [q.id]: o } }))} />)}
-              {quiz.done
-                ? <p className="card font-bold">Você acertou {quiz.list.filter((q) => quiz.answers[q.id] === q.correct).length} de {quiz.list.length}.</p>
-                : <button className="btn pri" onClick={() => { setQuiz({ ...quiz, done: true }); activity(); }}>Ver resultado</button>}
-            </> : bank.map((q) => <Question key={q.id} q={q} chosen={picks[q.id]} reveal={!!picks[q.id]} onPick={(o) => setPicks((p) => ({ ...p, [q.id]: o }))} onDelete={admin ? () => set('questionBank', (l) => l.filter((x) => x.id !== q.id)) : undefined} />)}
-          </>}
+          <div hidden={tab !== 'quest'} className="space-y-4">
+  <Simulado disciplines={disciplines} onFinish={() => activity()} onAnswer={(q, marked, n) => {
+    if (marked !== q.correct) set('errorNotebook', (l) => [{ id: uid('err'), examTitle: 'Simulado', questionNumber: n, discipline: q.discipline, marked, official: q.correct, doubt: q.statement, article: q.comment, reason: '', status: 'pending', date: br(iso()) }, ...l]);
+  }} />
+</div>
 
           {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
             <>
@@ -387,8 +369,7 @@ function App({ user, profile }) {
             </>
           ))}
           {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
-          {tab === 'law' && <VadeMecum admin={admin} articles={db.articles} law={db.law} names={names} setArticles={(f) => set('articles', f)} setLaw={(f) => set('law', f)} />}
-          {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>}
+          {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>} reminders={reminders}
           </>}
         </main>
       </div>
