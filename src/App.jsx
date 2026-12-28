@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Calendar, FileText, AlertCircle, HelpCircle, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, ArrowLeft, Layers, LogOut, CheckCircle2, ArrowRight, Shuffle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookOpen, Calendar, FileText, AlertCircle, HelpCircle, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, ArrowLeft, Layers, LogOut, CheckCircle2, ArrowRight, Shuffle, ChevronLeft, ChevronRight, BarChart3 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { useCloud, Gate, Notices, Chart, Flashcards, Admin } from './Extras';
 import { Nav, SubNav, AdminPlus } from './Interface';
@@ -131,22 +131,60 @@ const Empty = ({ children }) => <p className="card mut text-sm text-center py-8"
 const Select = ({ name, options, ...p }) => <select name={name} className="inp" {...p}>{options.map((o) => <option key={o}>{o}</option>)}</select>;
 
 function Timer() {
-  const [mode, setMode] = useState(18000);
+  const [mode, setMode] = useState('18000'); // '18000' | '1500' | 'custom'
+  const [customMin, setCustomMin] = useState(45);
   const [left, setLeft] = useState(18000);
   const [end, setEnd] = useState(null);
+
   useEffect(() => {
     if (!end) return;
-    const i = setInterval(() => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); setLeft(s); if (!s) setEnd(null); }, 250);
+    const i = setInterval(() => {
+      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      setLeft(s);
+      if (!s) setEnd(null);
+    }, 250);
     return () => clearInterval(i);
   }, [end]);
-  const reset = (m) => { setEnd(null); setMode(m); setLeft(m); };
+
+  const applyMode = (m) => {
+    setEnd(null);
+    setMode(m);
+    if (m === 'custom') setLeft(Math.max(1, +customMin || 1) * 60);
+    else setLeft(+m);
+  };
+
+  const applyCustom = () => {
+    setEnd(null);
+    setLeft(Math.max(1, +customMin || 1) * 60);
+  };
+
   const time = [left / 3600, (left % 3600) / 60, left % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
   return (
-    <div className="flex items-center gap-2">
-      <select aria-label="Tipo de cronômetro" className="inp" style={{ width: 'auto' }} value={mode} onChange={(e) => reset(+e.target.value)}><option value={18000}>Prova</option><option value={1500}>Foco</option></select>
-      <b className={`tabular-nums ${mode > 1500 && left <= 3600 ? 'bad' : ''}`}>{time}</b>
+    <div className="flex flex-wrap items-center gap-2">
+      <select aria-label="Tipo de cronômetro" className="inp" style={{ width: 'auto' }} value={mode} onChange={(e) => applyMode(e.target.value)}>
+        <option value="18000">Prova (5h)</option>
+        <option value="1500">Foco (25m)</option>
+        <option value="custom">Personalizar</option>
+      </select>
+      {mode === 'custom' && (
+        <div className="flex items-center gap-1">
+          <input
+            type="number"
+            min={1}
+            max={600}
+            aria-label="Minutos personalizados"
+            className="inp text-center"
+            style={{ width: 64 }}
+            value={customMin}
+            onChange={(e) => setCustomMin(e.target.value)}
+          />
+          <span className="mut text-xs">min</span>
+          <button type="button" className="btn" onClick={applyCustom}>OK</button>
+        </div>
+      )}
+      <b className={`tabular-nums ${mode === '18000' && left <= 3600 ? 'bad' : ''}`}>{time}</b>
       <button className="btn pri" aria-label={end ? 'Pausar' : 'Iniciar'} onClick={() => setEnd(end || !left ? null : Date.now() + left * 1000)}>{end ? <Pause size={14} /> : <Play size={14} />}</button>
-      <button className="btn" aria-label="Zerar" onClick={() => reset(mode)}><RotateCcw size={14} /></button>
+      <button className="btn" aria-label="Zerar" onClick={() => applyMode(mode)}><RotateCcw size={14} /></button>
     </div>
   );
 }
@@ -172,7 +210,7 @@ function QuestionCard({ q, chosen, reveal, onPick, onDelete }) {
       </div>
       {reveal && (
         <div className={`text-xs rounded-lg p-3 space-y-1 ${chosen === q.correct ? 'ok' : 'bad'}`} style={{ background: 'var(--bg)' }}>
-          <p className="font-bold">{chosen === q.correct ? 'Correta!' : `Errou — Gabarito: ${q.correct}. (Enviada para Revisar / Flashcards)`}</p>
+          <p className="font-bold">{chosen === q.correct ? 'Correta!' : `Errou — Gabarito: ${q.correct}.`}</p>
           {q.comment && <p className="mut font-normal">{q.comment}</p>}
         </div>
       )}
@@ -185,22 +223,27 @@ function App({ user, profile }) {
   const [db, setDb] = useState(INITIAL);
   const [dark, setDark] = useState(() => localStorage.getItem('oab_foco_theme') === 'dark');
   const [tab, setTab] = useState('home');
-  const [open, setOpen] = useState(null); // disciplinas iniciam fechadas
+  const [open, setOpen] = useState(null);
   const [query, setQuery] = useState('');
   const [exam, setExam] = useState(null);
   const [form, setForm] = useState(false);
   const [filter, setFilter] = useState('Todos');
   const [toast, setToast] = useState('');
 
-  // Questões individuais e embaralhadas
+  // Sessão de prova na aba Questões
   const [qDisc, setQDisc] = useState('Todas');
+  const [qMode, setQMode] = useState('setup'); // 'setup' | 'running' | 'done'
+  const [qSession, setQSession] = useState([]); // questões sorteadas da prova atual
+  const [qSessionTitle, setQSessionTitle] = useState('');
   const [qIdx, setQIdx] = useState(0);
   const [qAnswers, setQAnswers] = useState({});
-  const [qOrder, setQOrder] = useState(() => shuffle(BUILTIN_QS.map((q) => q.id)));
+  const [qResult, setQResult] = useState(null);
   const [showNewQ, setShowNewQ] = useState(false);
 
+  // Sub-aba unificada de Revisão (Erros, Desempenho e Flashcards)
+  const [revSub, setRevSub] = useState('errors'); // 'errors' | 'hist' | 'cards'
+
   const { disciplines, exams, attempts, errorNotebook: errors, schedule, studyStats: st } = db;
-  // mescla banco salvo na nuvem com o banco embutido para garantir todas as 50 questões
   const bankMap = new Map([...BUILTIN_QS, ...(db.questionBank || [])].map((q) => [q.id, q]));
   const questionBank = [...bankMap.values()];
   const names = disciplines.map((d) => d.name);
@@ -215,7 +258,7 @@ function App({ user, profile }) {
   const submit = (fn) => (e) => { e.preventDefault(); fn(Object.fromEntries(new FormData(e.target)), e.target); };
 
   useEffect(() => { localStorage.setItem('oab_foco_theme', dark ? 'dark' : 'light'); }, [dark]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t); }, [toast]);
 
   const { sync, loaded } = useCloud(user, admin, db, setDb, INITIAL);
 
@@ -239,30 +282,69 @@ function App({ user, profile }) {
     if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
   };
 
-  // Monta fila de questões na ordem embaralhada e filtrada
-  const orderedQs = [
-    ...qOrder.map((id) => bankMap.get(id)).filter(Boolean),
-    ...questionBank.filter((q) => !qOrder.includes(q.id))
-  ].filter((q) => qDisc === 'Todas' || q.discipline === qDisc);
-  const activeQ = orderedQs[Math.min(qIdx, Math.max(0, orderedQs.length - 1))];
-  const qHits = orderedQs.filter((q) => qAnswers[q.id] === q.correct).length;
-  const qAnswered = orderedQs.filter((q) => qAnswers[q.id]).length;
-
-  const newShuffle = () => {
-    setQOrder(shuffle(questionBank.map((q) => q.id)));
+  // Inicia uma prova com quantidade escolhida
+  const startQuiz = (count, label) => {
+    const pool = questionBank.filter((q) => qDisc === 'Todas' || q.discipline === qDisc);
+    if (!pool.length) return setToast('Nenhuma questão nessa disciplina.');
+    const chosen = shuffle(pool).slice(0, count || pool.length);
+    setQSession(chosen);
+    setQSessionTitle(`${label}${qDisc !== 'Todas' ? ` • ${qDisc}` : ''} (${chosen.length}q)`);
     setQAnswers({});
     setQIdx(0);
-    setToast('Questões embaralhadas!');
+    setQResult(null);
+    setQMode('running');
   };
 
-  const handleAnswer = (q, picked) => {
-    if (qAnswers[q.id]) return;
-    setQAnswers((p) => ({ ...p, [q.id]: picked }));
-    activity(1);
-    if (picked !== q.correct) {
-      set('errorNotebook', (l) => [{ id: uid('err'), examTitle: 'Banco de Questões', questionNumber: qIdx + 1, discipline: q.discipline, marked: picked, official: q.correct, doubt: q.statement, article: q.comment || '', reason: '', status: 'pending', date: br(iso()) }, ...l]);
-      setToast('Errou! Enviada para o Caderno de Erros.');
-    } else setToast('Resposta correta!');
+  // Finaliza a prova: revela gabarito, salva no Desempenho e envia erros para Caderno/Flashcards
+  const finishQuiz = () => {
+    const total = qSession.length;
+    const unanswered = total - Object.keys(qAnswers).length;
+    if (unanswered > 0 && !window.confirm(`Há ${unanswered} questão(ões) sem resposta. Finalizar mesmo assim?`)) return;
+
+    let correct = 0, wrong = 0, blank = 0;
+    const wrongs = [];
+    qSession.forEach((q, idx) => {
+      const m = qAnswers[q.id];
+      if (!m) blank++;
+      else if (m === q.correct) correct++;
+      else {
+        wrong++;
+        wrongs.push({
+          id: `${uid('err')}-${idx}`,
+          examTitle: qSessionTitle,
+          questionNumber: idx + 1,
+          discipline: q.discipline,
+          marked: m,
+          official: q.correct,
+          doubt: q.statement,
+          article: q.comment || '',
+          reason: '',
+          status: 'pending',
+          date: br(iso())
+        });
+      }
+    });
+
+    const attempt = {
+      id: uid('att'),
+      examId: 'quiz-' + Date.now(),
+      examTitle: qSessionTitle,
+      date: br(iso()),
+      total,
+      correct,
+      wrong,
+      blank,
+      percent: pct(correct, total),
+      passed: correct >= Math.ceil(total / 2)
+    };
+
+    set('attempts', (l) => [attempt, ...l]);
+    if (wrongs.length) set('errorNotebook', (l) => [...wrongs, ...l]);
+    setQResult(attempt);
+    setQMode('done');
+    activity(2);
+    setToast(wrongs.length ? `Finalizada! ${wrongs.length} erro(s) enviados para Revisão e Flashcards.` : 'Prova finalizada!');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const current = exams.find((e) => e.id === exam?.id);
@@ -278,22 +360,26 @@ function App({ user, profile }) {
     const count = (s) => details.filter((d) => d.status === s).length;
     const correct = count('correct');
     const attempt = { id: uid('att'), examId: current.id, examTitle: current.title, date: br(iso()), total, correct, wrong: count('wrong'), blank: count('blank'), percent: pct(correct, total), passed: correct >= Math.ceil(total / 2) };
-    const wrongs = details.filter((d) => d.status === 'wrong').map((d) => ({ id: `${uid('err')}-${d.number}`, examTitle: current.title, questionNumber: d.number, discipline: d.discipline, marked: d.marked, official: d.official, reason: '', article: '', status: 'pending', date: br(iso()) }));
+    const wrongs = details.filter((d) => d.status === 'wrong').map((d) => ({ id: `${uid('err')}-${d.number}`, examTitle: current.title, questionNumber: d.number, discipline: d.discipline, marked: d.marked, official: d.official, doubt: `${current.title} - Questão ${d.number} (${d.discipline})`, reason: '', article: '', status: 'pending', date: br(iso()) }));
     const by = {};
     details.forEach((d) => { const b = (by[d.discipline] ||= { name: d.discipline, total: 0, correct: 0 }); b.total++; if (d.status === 'correct') b.correct++; });
     set('attempts', (l) => [attempt, ...l]);
-    set('errorNotebook', (l) => [...wrongs, ...l]);
+    if (wrongs.length) set('errorNotebook', (l) => [...wrongs, ...l]);
     setExam({ ...exam, result: { ...attempt, details, by: Object.values(by).sort((a, b) => a.correct / a.total - b.correct / b.total) } });
     activity(2);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const openRev = (sub = 'errors') => { setRevSub(sub); setTab('rev'); };
+  const isRevTab = tab === 'rev' || tab === 'errors' || tab === 'hist' || tab === 'cards';
+  const activeRevSub = tab === 'errors' || tab === 'hist' || tab === 'cards' ? tab : revSub;
 
   const SyncIcon = sync === 'saved' ? Cloud : sync === 'error' ? CloudOff : Loader2;
 
   return (
     <div className={`app min-h-screen md:flex ${dark ? 'dark' : ''}`}>
       <style>{CSS}</style>
-      <Nav tab={tab} go={setTab} admin={admin} pending={pending} />
+      <Nav tab={tab} go={(t) => { if (t === 'errors' || t === 'hist' || t === 'cards') openRev(t); else setTab(t); }} admin={admin} pending={pending} />
 
       <div className="flex-1 min-w-0 pb-24 md:pb-8">
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 max-w-5xl mx-auto">
@@ -308,16 +394,17 @@ function App({ user, profile }) {
         </header>
 
         <main className="max-w-5xl mx-auto px-4 space-y-4">
-          <SubNav tab={tab} go={setTab} />
+          <SubNav tab={tab} go={(t) => { if (t === 'errors' || t === 'hist' || t === 'cards') openRev(t); else setTab(t); }} />
           {!loaded ? <Empty>Carregando seus estudos…</Empty> : <>
 
+          {/* ===================== PAINEL (HOME) ===================== */}
           {tab === 'home' && <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="text-xl font-bold">Painel de Estudos</h2><p className="mut text-xs">{todayName}, {br(iso())} • {questionBank.length} questões no banco</p></div>
               <div className="flex flex-wrap gap-2">
-                <button className="btn pri" onClick={() => setTab('quest')}><HelpCircle size={15} />Treinar Questões</button>
-                <button className="btn" onClick={() => setTab('cards')}><Layers size={15} />Flashcards ({pending})</button>
-                <button className="btn" onClick={() => setTab('exams')}><FileText size={15} />Simulados</button>
+                <button className="btn pri" onClick={() => { setTab('quest'); setQMode('setup'); }}><HelpCircle size={15} />Fazer Prova</button>
+                <button className="btn" onClick={() => openRev('cards')}><Layers size={15} />Flashcards ({pending})</button>
+                <button className="btn" onClick={() => openRev('hist')}><BarChart3 size={15} />Desempenho</button>
               </div>
             </div>
 
@@ -332,12 +419,12 @@ function App({ user, profile }) {
                 <p className="text-3xl font-bold tabular-nums">{due.length}</p>
                 <p className="mut text-xs">{due.length ? 'Aguardando revisão' : 'Tudo em dia!'}</p>
               </div>
-              <div className="card space-y-1">
+              <button className="card space-y-1 text-left" onClick={() => openRev('hist')}>
                 <p className="mut text-xs font-semibold flex justify-between">SIMULADOS <CheckCircle2 size={14} className={bestScore >= 40 ? 'ok' : 'bad'} /></p>
-                <p className="text-3xl font-bold tabular-nums">{bestScore}<span className="mut text-sm font-normal">/80</span></p>
-                <p className="mut text-xs">Média: <b>{avgScore}</b> • Corte: 40</p>
-              </div>
-              <button className="card space-y-1 text-left" onClick={() => setTab('errors')}>
+                <p className="text-3xl font-bold tabular-nums">{bestScore}<span className="mut text-sm font-normal"> pts</span></p>
+                <p className="mut text-xs">Média: <b>{avgScore}</b> • {attempts.length} prova(s)</p>
+              </button>
+              <button className="card space-y-1 text-left" onClick={() => openRev('errors')}>
                 <p className="mut text-xs font-semibold flex justify-between">CADERNO <AlertCircle size={14} className="text-orange-500" /></p>
                 <p className="text-3xl font-bold tabular-nums">{pending}</p>
                 <p className="acc text-xs font-semibold flex items-center gap-1">Revisar erros <ArrowRight size={12} /></p>
@@ -379,6 +466,7 @@ function App({ user, profile }) {
             </section>
           </div>}
 
+          {/* ===================== DISCIPLINAS ===================== */}
           {tab === 'disc' && <>
             <div className="grid sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-2"><Search size={16} className="mut" /><input className="inp" placeholder="Buscar disciplina ou assunto" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
@@ -406,6 +494,7 @@ function App({ user, profile }) {
             ))}
           </>}
 
+          {/* ===================== CRONOGRAMA ===================== */}
           {tab === 'week' && <>
             <form className="card grid sm:grid-cols-4 gap-2" onSubmit={submit(({ day, discipline, period }) => { set('schedule', (s) => ({ ...s, [day]: [...(s[day] || []), { id: uid('sch'), discipline, period, done: false }] })); setToast('Adicionado ao cronograma'); })}>
               <Select name="day" options={DAYS} /><Select name="discipline" options={names} /><Select name="period" options={['Manhã', 'Tarde', 'Noite']} /><button className="btn pri"><Plus size={15} />Adicionar</button>
@@ -425,6 +514,7 @@ function App({ user, profile }) {
             </div>
           </>}
 
+          {/* ===================== SIMULADOS (CARTÃO-RESPOSTA) ===================== */}
           {tab === 'exams' && !current && <>
             {admin && <button className="btn pri" onClick={() => setForm(!form)}><Plus size={15} />Nova prova</button>}
             {form && (
@@ -461,7 +551,11 @@ function App({ user, profile }) {
             {exam.result && (
               <section className="card space-y-3">
                 <h3 className={`text-2xl font-bold ${exam.result.passed ? 'ok' : 'bad'}`}>{exam.result.correct}/{exam.result.total} ({exam.result.percent}%) {exam.result.passed ? 'Aprovado' : 'Abaixo do corte'}</h3>
-                <p className="mut text-sm">{exam.result.wrong} erradas (enviadas ao caderno) e {exam.result.blank} em branco.</p>
+                <p className="mut text-sm">{exam.result.wrong} erradas (enviadas para Revisão e Flashcards) e {exam.result.blank} em branco.</p>
+                <div className="flex gap-2">
+                  <button className="btn pri" onClick={() => openRev('errors')}>Ver Erros</button>
+                  <button className="btn" onClick={() => openRev('hist')}>Ver Desempenho</button>
+                </div>
                 <div className="grid sm:grid-cols-2 gap-3">{exam.result.by.map((b) => <div key={b.name} className="text-xs space-y-1"><p className="flex justify-between"><span>{b.name}</span><span>{b.correct}/{b.total}</span></p><Bar v={pct(b.correct, b.total)} /></div>)}</div>
               </section>
             )}
@@ -479,89 +573,152 @@ function App({ user, profile }) {
             </div>
           </>}
 
-          {tab === 'errors' && <>
-            <div className="flex gap-2">{['Todos', 'Pendentes', 'Revisados'].map((f) => <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
-            {(() => {
-              const list = errors.filter((e) => filter === 'Todos' || (e.status === 'pending') === (filter === 'Pendentes'));
-              const edit = (id, k, v) => set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, [k]: v } : e)));
-              return !list.length ? <Empty>Nada aqui. Os erros das questões e dos simulados aparecem automaticamente.</Empty> : (
-                <div className="grid md:grid-cols-2 gap-3">{list.map((e) => (
-                  <section key={e.id} className="card space-y-2">
-                    <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
-                    <input className="inp" placeholder="Dúvida ou enunciado resumido (frente do flashcard)" value={e.doubt || ''} onChange={(ev) => edit(e.id, 'doubt', ev.target.value)} />
-                    <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article || ''} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
-                    <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason || ''} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
-                    <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
-                  </section>
-                ))}</div>
-              );
-            })()}
-          </>}
-
+          {/* ===================== QUESTÕES (MODOS DE PROVA) ===================== */}
           {tab === 'quest' && <div className="space-y-4">
-            <section className="card flex flex-wrap items-center justify-between gap-2">
-              <select className="inp" style={{ width: 'auto' }} value={qDisc} onChange={(e) => { setQDisc(e.target.value); setQIdx(0); }}>
-                <option value="Todas">Todas ({questionBank.length})</option>
-                {names.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <div className="flex flex-wrap gap-2">
-                <button className="btn" onClick={newShuffle}><Shuffle size={14} />Embaralhar</button>
-                <button className="btn pri" onClick={() => setShowNewQ(!showNewQ)}><Plus size={15} />Nova</button>
-              </div>
-            </section>
+            {qMode === 'setup' && (
+              <>
+                <section className="card space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-lg font-bold">Montar Prova de Questões</h2>
+                      <p className="mut text-xs">O gabarito só é revelado ao finalizar. Erros vão direto para Revisão e Flashcards.</p>
+                    </div>
+                    <button className="btn" onClick={() => setShowNewQ(!showNewQ)}><Plus size={15} />Nova questão</button>
+                  </div>
 
-            {showNewQ && (
-              <form className="card grid sm:grid-cols-2 gap-3" onSubmit={submit((v, f) => {
-                const nova = { id: uid('qb'), discipline: v.discipline, topic: v.topic.trim(), statement: v.statement.trim(), options: { A: v.A.trim(), B: v.B.trim(), C: v.C.trim(), D: v.D.trim() }, correct: v.correct, comment: v.comment.trim() };
-                set('questionBank', (l) => [nova, ...l]);
-                setQOrder((o) => [nova.id, ...o]);
-                setQIdx(0); f.reset(); setShowNewQ(false); setToast('Questão adicionada!');
-              })}>
-                <Select name="discipline" options={names} /><input name="topic" className="inp" placeholder="Assunto" />
-                <textarea name="statement" required rows={3} className="inp sm:col-span-2" placeholder="Enunciado da questão..." />
-                <input name="A" required className="inp" placeholder="Alternativa A" /><input name="B" required className="inp" placeholder="Alternativa B" />
-                <input name="C" required className="inp" placeholder="Alternativa C" /><input name="D" required className="inp" placeholder="Alternativa D" />
-                <Select name="correct" options={ABCD} /><input name="comment" className="inp" placeholder="Artigo / Comentário" />
-                <button type="submit" className="btn pri sm:col-span-2">Salvar questão</button>
-              </form>
+                  <label className="block space-y-1 max-w-xs">
+                    <span className="mut text-xs font-semibold">Filtrar disciplina</span>
+                    <select className="inp" value={qDisc} onChange={(e) => setQDisc(e.target.value)}>
+                      <option value="Todas">Todas as disciplinas ({questionBank.length})</option>
+                      {names.map((n) => <option key={n} value={n}>{n}</option>)}
+                    </select>
+                  </label>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    {[[10, 'Prova Rápida', 'Ideal para aquecer'], [20, 'Prova Média', 'Treino equilibrado'], [40, 'Prova Longa', 'Resistência e foco'], [0, 'Prova Completa', 'Todas do filtro']].map(([n, title, desc]) => (
+                      <button key={title} className="card text-left space-y-1 hover:border-blue-500 transition-colors" onClick={() => startQuiz(n, title)}>
+                        <b className="acc text-sm">{title}</b>
+                        <p className="text-2xl font-bold tabular-nums">{n || questionBank.filter((q) => qDisc === 'Todas' || q.discipline === qDisc).length}</p>
+                        <p className="mut text-xs">{desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {showNewQ && (
+                  <form className="card grid sm:grid-cols-2 gap-3" onSubmit={submit((v, f) => {
+                    const nova = { id: uid('qb'), discipline: v.discipline, topic: v.topic.trim(), statement: v.statement.trim(), options: { A: v.A.trim(), B: v.B.trim(), C: v.C.trim(), D: v.D.trim() }, correct: v.correct, comment: v.comment.trim() };
+                    set('questionBank', (l) => [nova, ...l]);
+                    f.reset(); setShowNewQ(false); setToast('Questão adicionada ao banco!');
+                  })}>
+                    <h3 className="font-bold sm:col-span-2">Cadastrar nova questão</h3>
+                    <Select name="discipline" options={names} /><input name="topic" className="inp" placeholder="Assunto" />
+                    <textarea name="statement" required rows={3} className="inp sm:col-span-2" placeholder="Enunciado da questão..." />
+                    <input name="A" required className="inp" placeholder="Alternativa A" /><input name="B" required className="inp" placeholder="Alternativa B" />
+                    <input name="C" required className="inp" placeholder="Alternativa C" /><input name="D" required className="inp" placeholder="Alternativa D" />
+                    <Select name="correct" options={ABCD} /><input name="comment" className="inp" placeholder="Artigo / Comentário" />
+                    <button type="submit" className="btn pri sm:col-span-2">Salvar questão</button>
+                  </form>
+                )}
+              </>
             )}
 
-            {!activeQ ? <Empty>Nenhuma questão nesta disciplina.</Empty> : <>
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs mut font-semibold">
-                  <span>Questão {qIdx + 1} de {orderedQs.length}</span>
-                  <span>Acertos: <b className="ok">{qHits}</b> / {qAnswered}</span>
+            {qMode === 'running' && qSession[qIdx] && (
+              <>
+                <div className="card flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <b className="text-sm">{qSessionTitle}</b>
+                    <p className="mut text-xs">Respondidas: {Object.keys(qAnswers).length} de {qSession.length}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button className="btn" onClick={() => setQMode('setup')}>Cancelar</button>
+                    <button className="btn pri" onClick={finishQuiz}>Finalizar prova</button>
+                  </div>
+                  <div className="w-full"><Bar v={pct(qIdx + 1, qSession.length)} /></div>
                 </div>
-                <Bar v={pct(qIdx + 1, orderedQs.length)} />
+
+                <QuestionCard
+                  q={qSession[qIdx]}
+                  chosen={qAnswers[qSession[qIdx].id]}
+                  reveal={false}
+                  onPick={(opt) => setQAnswers((p) => ({ ...p, [qSession[qIdx].id]: opt }))}
+                />
+
+                <div className="flex justify-between gap-2">
+                  <button className="btn" disabled={qIdx === 0} onClick={() => setQIdx((i) => Math.max(0, i - 1))}><ChevronLeft size={16} />Anterior</button>
+                  <button className="btn pri" onClick={() => (qIdx >= qSession.length - 1 ? finishQuiz() : setQIdx((i) => i + 1))}>
+                    {qIdx >= qSession.length - 1 ? 'Finalizar prova' : 'Próxima'}{qIdx < qSession.length - 1 && <ChevronRight size={16} />}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {qMode === 'done' && qResult && (
+              <div className="space-y-4">
+                <section className="card space-y-3">
+                  <h3 className={`text-2xl font-bold ${qResult.passed ? 'ok' : 'bad'}`}>
+                    {qResult.correct}/{qResult.total} ({qResult.percent}%) — {qResult.passed ? 'Aprovado' : 'Abaixo da meta'}
+                  </h3>
+                  <p className="mut text-sm">{qResult.wrong} erradas (enviadas para Revisão e Flashcards) e {qResult.blank} em branco.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button className="btn pri" onClick={() => openRev('errors')}>Ir para Revisão (Erros & Desempenho)</button>
+                    <button className="btn" onClick={() => openRev('cards')}>Estudar Flashcards</button>
+                    <button className="btn" onClick={() => setQMode('setup')}><Shuffle size={14} />Nova prova</button>
+                  </div>
+                </section>
+
+                <div className="space-y-3">
+                  {qSession.map((q) => (
+                    <QuestionCard key={q.id} q={q} chosen={qAnswers[q.id]} reveal={true} onPick={() => {}} />
+                  ))}
+                </div>
               </div>
-              <QuestionCard
-                q={activeQ}
-                chosen={qAnswers[activeQ.id]}
-                reveal={!!qAnswers[activeQ.id]}
-                onPick={(opt) => handleAnswer(activeQ, opt)}
-                onDelete={!BUILTIN_QS.some((b) => b.id === activeQ.id) ? () => set('questionBank', (l) => l.filter((x) => x.id !== activeQ.id)) : undefined}
-              />
-              <div className="flex justify-between gap-2">
-                <button className="btn" disabled={qIdx === 0} onClick={() => setQIdx((i) => Math.max(0, i - 1))}><ChevronLeft size={16} />Anterior</button>
-                <button className="btn pri" disabled={qIdx >= orderedQs.length - 1} onClick={() => setQIdx((i) => Math.min(orderedQs.length - 1, i + 1))}>Próxima<ChevronRight size={16} /></button>
-              </div>
-            </>}
+            )}
           </div>}
 
-          {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
-            <>
-              <Chart attempts={attempts} />
-              <button className="btn bad" onClick={() => window.confirm('Apagar todo o histórico?') && set('attempts', () => [])}>Apagar todo o histórico</button>
-              <div className="card overflow-x-auto">
-                <table className="w-full text-sm text-left whitespace-nowrap">
-                  <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status', ''].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
-                  <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td><td><Del label="Excluir tentativa" onClick={() => set('attempts', (l) => l.filter((x) => x.id !== a.id))} /></td></tr>)}</tbody>
-                </table>
-              </div>
-            </>
-          ))}
+          {/* ===================== REVISÃO UNIFICADA (ERROS, DESEMPENHO, FLASHCARDS) ===================== */}
+          {isRevTab && <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {[['errors', `Erros (${pending})`], ['hist', `Desempenho (${attempts.length})`], ['cards', `Flashcards (${pending})`]].map(([k, label]) => (
+                <button key={k} className={`btn ${activeRevSub === k ? 'pri' : ''}`} onClick={() => openRev(k)}>{label}</button>
+              ))}
+            </div>
 
-          {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
+            {activeRevSub === 'errors' && <>
+              <div className="flex gap-2">{['Todos', 'Pendentes', 'Revisados'].map((f) => <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
+              {(() => {
+                const list = errors.filter((e) => filter === 'Todos' || (e.status === 'pending') === (filter === 'Pendentes'));
+                const edit = (id, k, v) => set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, [k]: v } : e)));
+                return !list.length ? <Empty>Nada aqui. Finalize uma prova em Questões ou Simulados para preencher automaticamente.</Empty> : (
+                  <div className="grid md:grid-cols-2 gap-3">{list.map((e) => (
+                    <section key={e.id} className="card space-y-2">
+                      <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
+                      <input className="inp" placeholder="Dúvida ou enunciado resumido (frente do flashcard)" value={e.doubt || ''} onChange={(ev) => edit(e.id, 'doubt', ev.target.value)} />
+                      <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article || ''} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
+                      <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason || ''} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
+                      <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
+                    </section>
+                  ))}</div>
+                );
+              })()}
+            </>}
+
+            {activeRevSub === 'hist' && (!attempts.length ? <Empty>Finalize uma prova em Questões ou Simulados para gerar seu gráfico de desempenho.</Empty> : (
+              <>
+                <Chart attempts={attempts} />
+                <button className="btn bad" onClick={() => window.confirm('Apagar todo o histórico?') && set('attempts', () => [])}>Apagar todo o histórico</button>
+                <div className="card overflow-x-auto">
+                  <table className="w-full text-sm text-left whitespace-nowrap">
+                    <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status', ''].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+                    <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td><td><Del label="Excluir tentativa" onClick={() => set('attempts', (l) => l.filter((x) => x.id !== a.id))} /></td></tr>)}</tbody>
+                  </table>
+                </div>
+              </>
+            ))}
+
+            {activeRevSub === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
+          </div>}
+
           {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} reminders={reminders} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>}
           </>}
         </main>
