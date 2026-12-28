@@ -404,6 +404,7 @@ function App({ user, profile }) {
   );
 }
 
+export { Root as App }; // o main.jsx importa { App }
 export default function Root() {
   return <Gate css={CSS}>{(user, profile) => <App user={user} profile={profile} />}</Gate>;
 }
