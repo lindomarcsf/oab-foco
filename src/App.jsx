@@ -124,13 +124,11 @@ function App({ user, profile }) {
   const [exam, setExam] = useState(null); // { id, answers, result }
   const [form, setForm] = useState(false);
   const [filter, setFilter] = useState('Todos');
-  const [picks, setPicks] = useState({});
-  const [quiz, setQuiz] = useState(null);
   const [toast, setToast] = useState('');
-  const { disciplines, exams, attempts, errorNotebook: errors, schedule, questionBank: bank, studyStats: st } = db;
+  const { disciplines, exams, attempts, errorNotebook: errors, schedule, studyStats: st } = db;
   const names = disciplines.map((d) => d.name);
   const reminders = db.law?.reminders || [7, 15, 30];
-const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
+  const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
 
   const set = (key, fn) => setDb((p) => ({ ...p, [key]: fn(p[key]) }));
   const activity = (n = 1) => set('studyStats', (s) => {
@@ -156,7 +154,8 @@ const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
   const check = (d, t, field) => {
     const v = !t[field];
     patchTopic(d.id, t.id, (x) => ({ ...x, [field]: v, ...(field === 'theory' && { reviews: v ? Object.fromEntries(Object.entries(STAGES).map(([k, n]) => [k, { date: iso(n), done: false }])) : null }) }));
-          if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
+    if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
+  };
 
   const current = exams.find((e) => e.id === exam?.id);
   const grade = () => {
@@ -340,8 +339,8 @@ const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
                   <section key={e.id} className="card space-y-2">
                     <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
                     <input className="inp" placeholder="Dúvida ou enunciado resumido (frente do flashcard)" value={e.doubt || ''} onChange={(ev) => edit(e.id, 'doubt', ev.target.value)} />
-                    <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
-                    <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
+                    <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article || ''} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
+                    <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason || ''} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
                     <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
                   </section>
                 ))}</div>
@@ -350,34 +349,34 @@ const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
           </>}
 
           <div hidden={tab !== 'quest'} className="space-y-4">
-  <Simulado disciplines={disciplines} onFinish={() => activity()} onAnswer={(q, marked, n) => {
-    if (marked !== q.correct) set('errorNotebook', (l) => [{ id: uid('err'), examTitle: 'Simulado', questionNumber: n, discipline: q.discipline, marked, official: q.correct, doubt: q.statement, article: q.comment, reason: '', status: 'pending', date: br(iso()) }, ...l]);
-  }} />
-</div>
+            <Simulado disciplines={disciplines} onFinish={() => activity()} onAnswer={(q, marked, n) => {
+              if (marked !== q.correct) set('errorNotebook', (l) => [{ id: uid('err'), examTitle: 'Simulado', questionNumber: n, discipline: q.discipline, marked, official: q.correct, doubt: q.statement, article: q.comment || '', reason: '', status: 'pending', date: br(iso()) }, ...l]);
+            }} />
+          </div>
 
           {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
             <>
-            <Chart attempts={attempts} />
-            <button className="btn bad" onClick={() => window.confirm('Apagar todo o histórico?') && set('attempts', () => [])}>Apagar todo o histórico</button>
-            <div className="card overflow-x-auto">
-              <table className="w-full text-sm text-left whitespace-nowrap">
-                <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status'].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
-                <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td><td><Del label="Excluir tentativa" onClick={() => set('attempts', (l) => l.filter((x) => x.id !== a.id))} /></td></tr>)}</tbody>
-              </table>
-            </div>
+              <Chart attempts={attempts} />
+              <button className="btn bad" onClick={() => window.confirm('Apagar todo o histórico?') && set('attempts', () => [])}>Apagar todo o histórico</button>
+              <div className="card overflow-x-auto">
+                <table className="w-full text-sm text-left whitespace-nowrap">
+                  <thead className="mut"><tr>{['Prova', 'Data', 'Acertos', 'Erros', 'Branco', 'Status', ''].map((h) => <th key={h} className="p-2">{h}</th>)}</tr></thead>
+                  <tbody>{attempts.map((a) => <tr key={a.id} className="border-t" style={{ borderColor: 'var(--line)' }}><td className="p-2 font-semibold">{a.examTitle}</td><td className="p-2">{a.date}</td><td className="p-2">{a.correct}/{a.total} ({a.percent}%)</td><td className="p-2">{a.wrong}</td><td className="p-2">{a.blank}</td><td className={`p-2 ${a.passed ? 'ok' : 'bad'}`}>{a.passed ? 'Aprovado' : 'Abaixo'}</td><td><Del label="Excluir tentativa" onClick={() => set('attempts', (l) => l.filter((x) => x.id !== a.id))} /></td></tr>)}</tbody>
+                </table>
+              </div>
             </>
           ))}
           {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
-          {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>} reminders={reminders}
+          {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} reminders={reminders} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>}
           </>}
         </main>
       </div>
-            {toast && <div role="status" className="on fixed bottom-20 md:bottom-6 right-4 z-30 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg">{toast}</div>}
+      {toast && <div role="status" className="on fixed bottom-20 md:bottom-6 right-4 z-30 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg">{toast}</div>}
     </div>
   );
 }
 
-export { Root as App }; // o main.jsx importa { App }
 export default function Root() {
   return <Gate css={CSS}>{(user, profile) => <App user={user} profile={profile} />}</Gate>;
 }
+export { Root as App }; // o main.jsx importa { App }
