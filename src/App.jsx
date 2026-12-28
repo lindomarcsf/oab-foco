@@ -372,7 +372,7 @@ const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
           </>}
         </main>
       </div>
-      {toast && <div role="status" className="on fixed bottom-20 md:bottom-6 right-4 z-30 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg">{toast}</div>}
+            {toast && <div role="status" className="on fixed bottom-20 md:bottom-6 right-4 z-30 rounded-xl px-4 py-2 text-sm font-semibold shadow-lg">{toast}</div>}
     </div>
   );
 }
