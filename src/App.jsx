@@ -156,8 +156,7 @@ const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
   const check = (d, t, field) => {
     const v = !t[field];
     patchTopic(d.id, t.id, (x) => ({ ...x, [field]: v, ...(field === 'theory' && { reviews: v ? Object.fromEntries(Object.entries(STAGES).map(([k, n]) => [k, { date: iso(n), done: false }])) : null }) }));
-    if (v) { activity(); setToast(field === 'theory' ? 'Revisões agendadas: ${reminders.join(', ')} dias' : 'Questões concluídas'); }
-  };
+          if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
 
   const current = exams.find((e) => e.id === exam?.id);
   const grade = () => {
