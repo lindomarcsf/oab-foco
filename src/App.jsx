@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Calendar, FileText, AlertCircle, HelpCircle, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, ArrowLeft, Layers, LogOut, CheckCircle2, ArrowRight, Shuffle, ChevronLeft, ChevronRight, BarChart3 } from 'lucide-react';
+import { BookOpen, Calendar, FileText, AlertCircle, HelpCircle, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, ArrowLeft, Layers, LogOut, CheckCircle2, ArrowRight, Shuffle, ChevronLeft, ChevronRight, BarChart3, Clock, X } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { useCloud, Gate, Notices, Chart, Flashcards, Admin } from './Extras';
 import { Nav, SubNav, AdminPlus } from './Interface';
@@ -130,7 +130,8 @@ const Del = ({ onClick, label = 'Excluir' }) => <button type="button" title={lab
 const Empty = ({ children }) => <p className="card mut text-sm text-center py-8">{children}</p>;
 const Select = ({ name, options, ...p }) => <select name={name} className="inp" {...p}>{options.map((o) => <option key={o}>{o}</option>)}</select>;
 
-function Timer() {
+function TimerModal() {
+  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState('18000'); // '18000' | '1500' | 'custom'
   const [customMin, setCustomMin] = useState(45);
   const [left, setLeft] = useState(18000);
@@ -159,33 +160,78 @@ function Timer() {
   };
 
   const time = [left / 3600, (left % 3600) / 60, left % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':');
+  const urgent = mode === '18000' && left <= 3600;
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <select aria-label="Tipo de cronômetro" className="inp" style={{ width: 'auto' }} value={mode} onChange={(e) => applyMode(e.target.value)}>
-        <option value="18000">Prova (5h)</option>
-        <option value="1500">Foco (25m)</option>
-        <option value="custom">Personalizar</option>
-      </select>
-      {mode === 'custom' && (
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={1}
-            max={600}
-            aria-label="Minutos personalizados"
-            className="inp text-center"
-            style={{ width: 64 }}
-            value={customMin}
-            onChange={(e) => setCustomMin(e.target.value)}
-          />
-          <span className="mut text-xs">min</span>
-          <button type="button" className="btn" onClick={applyCustom}>OK</button>
+    <>
+      <button
+        type="button"
+        className={`btn ${end ? 'pri' : ''}`}
+        onClick={() => setOpen(true)}
+        aria-label="Abrir cronômetro"
+        title="Abrir cronômetro"
+      >
+        <Clock size={15} />
+        <b className={`tabular-nums ${!end && urgent ? 'bad' : ''}`}>{time}</b>
+      </button>
+
+      {open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: 'rgba(0,0,0,.45)' }}
+          onClick={() => setOpen(false)}
+        >
+          <div className="card w-full max-w-xs space-y-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold flex items-center gap-2"><Clock size={16} className="acc" />Cronômetro</h3>
+              <button type="button" className="mut p-1" aria-label="Fechar" onClick={() => setOpen(false)}><X size={18} /></button>
+            </div>
+
+            <div className="text-center py-2">
+              <b className={`text-4xl tabular-nums ${urgent ? 'bad' : ''}`}>{time}</b>
+              <p className="mut text-xs mt-1">{end ? 'Em andamento' : left === 0 ? 'Tempo esgotado!' : 'Pausado'}</p>
+            </div>
+
+            <div className="space-y-2">
+              <select aria-label="Tipo de cronômetro" className="inp" value={mode} onChange={(e) => applyMode(e.target.value)}>
+                <option value="18000">Prova (5h)</option>
+                <option value="1500">Foco (25m)</option>
+                <option value="custom">Personalizar</option>
+              </select>
+
+              {mode === 'custom' && (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={600}
+                    aria-label="Minutos personalizados"
+                    className="inp text-center"
+                    value={customMin}
+                    onChange={(e) => setCustomMin(e.target.value)}
+                  />
+                  <span className="mut text-xs shrink-0">min</span>
+                  <button type="button" className="btn" onClick={applyCustom}>OK</button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="btn pri flex-1"
+                onClick={() => setEnd(end || !left ? null : Date.now() + left * 1000)}
+              >
+                {end ? <><Pause size={14} />Pausar</> : <><Play size={14} />Iniciar</>}
+              </button>
+              <button type="button" className="btn" aria-label="Zerar" onClick={() => applyMode(mode)}>
+                <RotateCcw size={14} />Zerar
+              </button>
+            </div>
+          </div>
         </div>
       )}
-      <b className={`tabular-nums ${mode === '18000' && left <= 3600 ? 'bad' : ''}`}>{time}</b>
-      <button className="btn pri" aria-label={end ? 'Pausar' : 'Iniciar'} onClick={() => setEnd(end || !left ? null : Date.now() + left * 1000)}>{end ? <Pause size={14} /> : <Play size={14} />}</button>
-      <button className="btn" aria-label="Zerar" onClick={() => applyMode(mode)}><RotateCcw size={14} /></button>
-    </div>
+    </>
   );
 }
 
@@ -233,7 +279,7 @@ function App({ user, profile }) {
   // Sessão de prova na aba Questões
   const [qDisc, setQDisc] = useState('Todas');
   const [qMode, setQMode] = useState('setup'); // 'setup' | 'running' | 'done'
-  const [qSession, setQSession] = useState([]); // questões sorteadas da prova atual
+  const [qSession, setQSession] = useState([]);
   const [qSessionTitle, setQSessionTitle] = useState('');
   const [qIdx, setQIdx] = useState(0);
   const [qAnswers, setQAnswers] = useState({});
@@ -282,7 +328,6 @@ function App({ user, profile }) {
     if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
   };
 
-  // Inicia uma prova com quantidade escolhida
   const startQuiz = (count, label) => {
     const pool = questionBank.filter((q) => qDisc === 'Todas' || q.discipline === qDisc);
     if (!pool.length) return setToast('Nenhuma questão nessa disciplina.');
@@ -295,7 +340,6 @@ function App({ user, profile }) {
     setQMode('running');
   };
 
-  // Finaliza a prova: revela gabarito, salva no Desempenho e envia erros para Caderno/Flashcards
   const finishQuiz = () => {
     const total = qSession.length;
     const unanswered = total - Object.keys(qAnswers).length;
@@ -382,8 +426,8 @@ function App({ user, profile }) {
       <Nav tab={tab} go={(t) => { if (t === 'errors' || t === 'hist' || t === 'cards') openRev(t); else setTab(t); }} admin={admin} pending={pending} />
 
       <div className="flex-1 min-w-0 pb-24 md:pb-8">
-        <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 max-w-5xl mx-auto">
-          <Timer />
+        <header className="flex items-center justify-between gap-3 px-4 py-3 max-w-5xl mx-auto">
+          <TimerModal />
           <div className="flex items-center gap-3">
             <span className="flex items-center gap-1 font-bold text-sm" title="Dias seguidos"><Flame size={16} className="text-orange-500" />{streak}</span>
             <span className="mut flex items-center gap-1 text-xs" role="status"><SyncIcon size={15} className={sync === 'saving' || sync === 'loading' ? 'animate-spin' : ''} />{{ saved: 'Sincronizado', error: 'Salvo só neste aparelho', saving: 'Salvando', loading: 'Carregando' }[sync]}</span>
@@ -685,18 +729,55 @@ function App({ user, profile }) {
             </div>
 
             {activeRevSub === 'errors' && <>
-              <div className="flex gap-2">{['Todos', 'Pendentes', 'Revisados'].map((f) => <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex gap-2">
+                  {['Todos', 'Pendentes', 'Revisados'].map((f) => (
+                    <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>
+                  ))}
+                </div>
+                {errors.length > 0 && (
+                  <button
+                    className="btn bad"
+                    onClick={() => window.confirm('Excluir todos os erros do caderno?') && set('errorNotebook', () => [])}
+                  >
+                    <Trash2 size={14} />Excluir todos
+                  </button>
+                )}
+              </div>
+
               {(() => {
                 const list = errors.filter((e) => filter === 'Todos' || (e.status === 'pending') === (filter === 'Pendentes'));
-                const edit = (id, k, v) => set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, [k]: v } : e)));
+                const toggleStatus = (id) => set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: e.status === 'pending' ? 'reviewed' : 'pending' } : e)));
                 return !list.length ? <Empty>Nada aqui. Finalize uma prova em Questões ou Simulados para preencher automaticamente.</Empty> : (
                   <div className="grid md:grid-cols-2 gap-3">{list.map((e) => (
-                    <section key={e.id} className="card space-y-2">
-                      <div className="flex justify-between gap-2"><div><b className="text-sm">{e.discipline}</b><p className="mut text-xs">{e.examTitle}, questão {e.questionNumber}, {e.date}. Marcou {e.marked}, gabarito {e.official}.</p></div><Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} /></div>
-                      <input className="inp" placeholder="Dúvida ou enunciado resumido (frente do flashcard)" value={e.doubt || ''} onChange={(ev) => edit(e.id, 'doubt', ev.target.value)} />
-                      <input className="inp" placeholder="Artigo de lei ou súmula" value={e.article || ''} onChange={(ev) => edit(e.id, 'article', ev.target.value)} />
-                      <textarea className="inp" rows={2} placeholder="Por que errou?" value={e.reason || ''} onChange={(ev) => edit(e.id, 'reason', ev.target.value)} />
-                      <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => edit(e.id, 'status', e.status === 'pending' ? 'reviewed' : 'pending')}><Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}</button>
+                    <section key={e.id} className="card space-y-3 flex flex-col justify-between">
+                      <div className="space-y-2">
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <b className="text-sm acc">{e.discipline}</b>
+                            <p className="mut text-xs">{e.examTitle} • Q{e.questionNumber} • {e.date}</p>
+                          </div>
+                          <Del label="Excluir erro" onClick={() => set('errorNotebook', (l) => l.filter((x) => x.id !== e.id))} />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                          <div className="rounded-lg p-2 border" style={{ borderColor: 'var(--bad)', background: 'var(--bg)' }}>
+                            <span className="mut block">Você marcou</span>
+                            <b className="text-base bad">{e.marked}</b>
+                          </div>
+                          <div className="rounded-lg p-2 border" style={{ borderColor: 'var(--ok)', background: 'var(--bg)' }}>
+                            <span className="mut block">Gabarito certo</span>
+                            <b className="text-base ok">{e.official}</b>
+                          </div>
+                        </div>
+
+                        {e.doubt && <p className="text-sm leading-relaxed">{e.doubt}</p>}
+                        {e.article && <p className="mut text-xs rounded-lg p-2" style={{ background: 'var(--bg)' }}><b>Base:</b> {e.article}</p>}
+                      </div>
+
+                      <button className={`btn w-full ${e.status === 'pending' ? '' : 'ok'}`} onClick={() => toggleStatus(e.id)}>
+                        <Check size={14} />{e.status === 'pending' ? 'Marcar como revisado' : 'Revisado'}
+                      </button>
                     </section>
                   ))}</div>
                 );
