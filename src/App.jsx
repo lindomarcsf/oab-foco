@@ -1,22 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import {
-  LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle,
-  History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw,
-  ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft,
-  Layers, Scale, Shield, LogOut, Target, CheckCircle2, ArrowRight
-} from 'lucide-react';
+import { BookOpen, Calendar, FileText, AlertCircle, HelpCircle, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, ArrowLeft, Layers, LogOut, CheckCircle2, ArrowRight, Shuffle, ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { useCloud, Gate, Notices, Chart, Flashcards, Admin } from './Extras';
 import { Nav, SubNav, AdminPlus } from './Interface';
 
 const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const ABCD = ['A', 'B', 'C', 'D'];
-const DEMO = ['exame-40', 'exame-39']; // gabaritos fictícios
+const DEMO = ['exame-40', 'exame-39'];
 
-// [disciplina, 1ª questão, última]
 const RANGES = [['Ética Profissional',1,8],['Filosofia do Direito',9,10],['Direito Constitucional',11,16],['Direitos Humanos',17,18],['Direito Eleitoral',19,20],['Direito Financeiro',21,22],['Direito Tributário',23,27],['Direito Administrativo',28,32],['Direito Ambiental',33,34],['Direito Civil',35,40],['Estatuto da Criança e do Adolescente',41,42],['Direito do Consumidor',43,44],['Direito Empresarial',45,48],['Processo Civil',49,54],['Direito Penal',55,60],['Processo Penal',61,66],['Direito do Trabalho',67,71],['Processo do Trabalho',72,76],['Direito Previdenciário',77,80]].map(([discipline, start, end]) => ({ discipline, start, end }));
 
-// id | nome | prefixo | alta incidência | assuntos
 const SEED = `etica|Ética Profissional|et|1|Atividade de Advocacia e Mandato;Direitos e Prerrogativas do Advogado;Incompatibilidades e Impedimentos;Infrações e Sanções Disciplinares;Honorários Advocatícios
 constitucional|Direito Constitucional|co|1|Direitos e Garantias Fundamentais;Organização do Estado e dos Poderes;Controle de Constitucionalidade;Remédios Constitucionais
 civil|Direito Civil|ci|1|Parte Geral (Pessoas, Bens e Negócio Jurídico);Obrigações e Contratos;Responsabilidade Civil;Direitos Reais, Família e Sucessões
@@ -37,57 +30,70 @@ previdenciario|Direito Previdenciário|pv|0|Segurados, Dependentes e Benefícios
 financeiro|Direito Financeiro|fn|0|Orçamento Público, PPA, LDO, LOA e LRF
 eleitoral|Direito Eleitoral|el|0|Elegibilidade, Inelegibilidade e Ações Eleitorais`;
 
-// datas no fuso local (toISOString vira o dia às 21h no Brasil)
+// [disciplina, assunto, enunciado, A, B, C, D, correta, comentário]
+const RAW_QS = [
+  ['Ética Profissional','Prerrogativas','Segundo o Estatuto da Advocacia (Lei 8.906/94), o advogado tem direito de comunicar-se com clientes presos:','Somente com autorização judicial.','Apenas se não forem incomunicáveis.','Mesmo sem procuração e ainda que incomunicáveis.','Apenas em horário comercial.','C','Art. 7º, III, Lei 8.906/94.'],
+  ['Ética Profissional','Prerrogativas','A prisão em flagrante do advogado, por motivo ligado ao exercício da profissão, exige:','Presença de representante da OAB.','Autorização do STF.','Voto da maioria da Seccional.','Aval do juiz de 2º grau.','A','Art. 7º, § 3º, Lei 8.906/94.'],
+  ['Ética Profissional','Incompatibilidades','A atividade de magistrado gera em relação à advocacia:','Impedimento parcial.','Incompatibilidade total.','Nenhuma restrição.','Restrição apenas no próprio tribunal.','B','Art. 28, II, Lei 8.906/94.'],
+  ['Ética Profissional','Honorários','Salvo estipulação em contrário, os honorários contratados são pagos:','Tudo no início.','Metade no início e metade no final.','1/3 no início, 1/3 até a decisão de 1º grau e 1/3 no final.','Apenas após o trânsito em julgado.','C','Art. 22, § 3º, Lei 8.906/94.'],
+  ['Ética Profissional','Sanções','A retenção abusiva de autos recebidos com vista sujeita o advogado à sanção de:','Censura.','Suspensão.','Exclusão.','Multa isolada.','B','Art. 34, XXII, c/c art. 37, I, EOAB.'],
+  ['Ética Profissional','Mandato','A renúncia ao mandato obriga o advogado a continuar representando o cliente pelos próximos:','5 dias.','10 dias.','15 dias.','30 dias.','B','Art. 5º, § 3º, Lei 8.906/94.'],
+  ['Ética Profissional','Publicidade','Na publicidade da advocacia, segundo o Código de Ética, é permitido:','Divulgar valores de consulta.','Fazer propaganda em rádio e TV.','Usar informação discreta e sóbria.','Garantir êxito na causa.','C','Art. 39, CED/OAB.'],
+  ['Direito Constitucional','Remédios','Para proteger direito líquido e certo não amparado por HC ou HD, contra autoridade pública, cabe:','Ação Popular.','Mandado de Segurança.','Mandado de Injunção.','Ação Civil Pública.','B','Art. 5º, LXIX, CF/88.'],
+  ['Direito Constitucional','Direitos Fundamentais','Em caso de iminente perigo público, a autoridade competente pode usar propriedade particular, assegurada indenização:','Prévia em dinheiro.','Prévia em títulos.','Ulterior, se houver dano.','Apenas se houver desapropriação.','C','Art. 5º, XXV, CF/88.'],
+  ['Direito Constitucional','Controle','A ADI (Ação Direta de Inconstitucionalidade) é julgada originariamente pelo:','STJ.','STF.','CNJ.','Congresso Nacional.','B','Art. 102, I, a, CF/88.'],
+  ['Direito Constitucional','Nacionalidade','São brasileiros natos os nascidos no estrangeiro de pai ou mãe brasileira, desde que:','Tenham mais de 21 anos.','Qualquer deles esteja a serviço do Brasil.','Resida no país por 5 anos.','Sejam registrados em cartório privado.','B','Art. 12, I, b, CF/88.'],
+  ['Direito Constitucional','Direitos Políticos','A idade mínima de elegibilidade para o cargo de Presidente da República é:','21 anos.','30 anos.','35 anos.','40 anos.','C','Art. 14, § 3º, VI, a, CF/88.'],
+  ['Direito Administrativo','Licitações','Na Lei 14.133/2021, a modalidade obrigatória para bens e serviços comuns é:','Concorrência.','Diálogo competitivo.','Pregão.','Leilão.','C','Art. 29, Lei 14.133/2021.'],
+  ['Direito Administrativo','Atos','São atributos clássicos do ato administrativo (PATI):','Prescrição, autotutela, tipicidade e imperatividade.','Presunção de legitimidade, autoexecutoriedade, tipicidade e imperatividade.','Publicidade, eficiência, moralidade e legalidade.','Probidade, autonomia, tutela e isonomia.','B','Doutrina majoritária (PATI).'],
+  ['Direito Administrativo','Responsabilidade','A responsabilidade civil do Estado por atos comissivos de seus agentes é, em regra:','Subjetiva.','Objetiva (risco administrativo).','Objetiva (risco integral).','Inexistente sem culpa grave.','B','Art. 37, § 6º, CF/88.'],
+  ['Direito Administrativo','Poderes','O poder de aplicar sanções a servidores públicos que cometam infrações decorre do poder:','De polícia.','Regulamentar.','Disciplinar.','Discricionário.','C','Poder disciplinar da Administração.'],
+  ['Direito Administrativo','Improbidade','Segundo a Lei 8.429/92 (com a Lei 14.230/21), a improbidade administrativa exige:','Culpa simples.','Dolo específico.','Dolo ou culpa grave.','Responsabilidade objetiva.','B','Art. 1º, § 2º, Lei 8.429/92.'],
+  ['Direito Civil','Parte Geral','A personalidade civil da pessoa humana começa, segundo o Código Civil:','Da concepção.','Do nascimento com vida.','Do registro civil.','Ao completar 16 anos.','B','Art. 2º, CC.'],
+  ['Direito Civil','Prescrição','Não havendo regra específica em lei, o prazo geral de prescrição no Código Civil é de:','3 anos.','5 anos.','10 anos.','20 anos.','C','Art. 205, CC.'],
+  ['Direito Civil','Obrigações','Na solidariedade passiva, o credor tem direito a exigir a dívida:','Apenas a cota de cada devedor.','De um ou de alguns dos devedores, parcial ou totalmente.','Somente do devedor mais antigo.','Apenas por ordem judicial.','B','Art. 275, CC.'],
+  ['Direito Civil','Defeitos','O negócio jurídico celebrado com dolo, coação ou erro essencial é considerado:','Nulo de pleno direito.','Inexistente.','Anulável.','Ineficaz perante terceiros.','C','Art. 171, II, CC.'],
+  ['Direito Civil','Responsabilidade','Aquele que, por ação ou omissão voluntária, causar dano a outrem comete:','Ato ilícito.','Exercício regular de direito.','Estado de necessidade.','Caso fortuito.','A','Art. 186, CC.'],
+  ['Processo Civil','Prazos','No CPC/2015, os prazos processuais contam-se apenas em:','Dias corridos.','Dias úteis.','Horas corridas.','Semanas cheias.','B','Art. 219, CPC.'],
+  ['Processo Civil','Tutela','A tutela de urgência exige elementos que evidenciem a probabilidade do direito e o:','Trânsito em julgado.','Perigo de dano ou risco ao resultado útil do processo.','Depósito integral do valor.','Concordância do réu.','B','Art. 300, CPC.'],
+  ['Processo Civil','Recursos','O prazo para interpor apelação, agravo de instrumento e recurso especial é de:','5 dias úteis.','10 dias úteis.','15 dias úteis.','30 dias úteis.','C','Art. 1.003, § 5º, CPC.'],
+  ['Processo Civil','Embargos','O prazo para opor embargos de declaração no CPC é de:','5 dias úteis.','10 dias úteis.','15 dias úteis.','2 dias úteis.','A','Art. 1.023, CPC.'],
+  ['Direito Penal','Teoria do Crime','Não há crime quando o agente pratica o fato em:','Culpa consciente.','Legítima defesa.','Arrependimento posterior.','Tentativa imperfeita.','B','Art. 23, II, CP.'],
+  ['Direito Penal','Penas','No Brasil, o tempo máximo de cumprimento das penas privativas de liberdade é de:','20 anos.','30 anos.','40 anos.','50 anos.','C','Art. 75, CP (Pacote Anticrime).'],
+  ['Direito Penal','Crimes','Subtrair coisa móvel alheia mediante grave ameaça ou violência caracteriza:','Furto.','Roubo.','Estelionato.','Apropriação indébita.','B','Art. 157, CP.'],
+  ['Direito Penal','Prescrição','Antes de transitar em julgado a sentença final, se a pena máxima for superior a 12 anos, prescreve em:','12 anos.','16 anos.','20 anos.','25 anos.','C','Art. 109, I, CP.'],
+  ['Processo Penal','Inquérito','O inquérito policial, segundo o CPP, deve terminar em regra no prazo de quantos dias estando o indiciado preso?','5 dias.','10 dias.','15 dias.','30 dias.','B','Art. 10, CPP.'],
+  ['Processo Penal','Ação Penal','O prazo decadencial para o ofendido oferecer queixa ou representação, em regra, é de:','30 dias.','3 meses.','6 meses.','1 ano.','C','Art. 38, CPP.'],
+  ['Processo Penal','Prisão','A prisão em flagrante deve ser convertida ou relaxada pelo juiz na audiência de custódia em até:','12 horas.','24 horas.','48 horas.','72 horas.','B','Art. 310, CPP.'],
+  ['Processo Penal','Recursos','Das decisões do juiz singular que pronunciarem o réu no procedimento do júri cabe:','Apelação.','Recurso em Sentido Estrito (RESE).','Agravo de instrumento.','Carta testemunhável.','B','Art. 581, IV, CPP.'],
+  ['Direito do Trabalho','Jornada','A duração normal do trabalho, salvo casos especiais, não excederá:','6h diárias e 36h semanais.','8h diárias e 44h semanais.','8h diárias e 48h semanais.','10h diárias e 44h semanais.','B','Art. 7º, XIII, CF/88.'],
+  ['Direito do Trabalho','Férias','Após cada período de 12 meses de vigência do contrato, com até 5 faltas injustificadas, o empregado tem direito a:','15 dias de férias.','20 dias de férias.','24 dias de férias.','30 dias de férias.','D','Art. 130, I, CLT.'],
+  ['Direito do Trabalho','Prescrição','A prescrição trabalhista é de 5 anos durante o contrato, até o limite de quantos anos após a extinção?','1 ano.','2 anos.','3 anos.','5 anos.','B','Art. 7º, XXIX, CF/88.'],
+  ['Processo do Trabalho','Ritos','O procedimento sumaríssimo na Justiça do Trabalho aplica-se a dissídios cujo valor não exceda:','20 salários mínimos.','40 salários mínimos.','60 salários mínimos.','100 salários mínimos.','B','Art. 852-A, CLT.'],
+  ['Processo do Trabalho','Recursos','O prazo para interpor Recurso Ordinário trabalhista é de:','5 dias úteis.','8 dias úteis.','10 dias úteis.','15 dias úteis.','B','Art. 895, CLT.'],
+  ['Direito Tributário','Princípios','O princípio que proíbe cobrar tributo no mesmo exercício financeiro em que foi publicada a lei é a:','Anterioridade nonagesimal.','Anterioridade anual.','Irretroatividade.','Legalidade.','B','Art. 150, III, b, CF/88.'],
+  ['Direito Tributário','Crédito','O pagamento e a compensação são modalidades de:','Suspensão do crédito.','Exclusão do crédito.','Extinção do crédito.','Isenção do crédito.','C','Art. 156, CTN.'],
+  ['Direito Empresarial','Sociedades','Na sociedade limitada, a responsabilidade de cada sócio é restrita ao valor de suas quotas, mas todos respondem solidariamente pela:','Dívida fiscal pessoal.','Integralização do capital social.','Dívida trabalhista de outros sócios.','Lucro futuro.','B','Art. 1.052, CC.'],
+  ['Direito do Consumidor','Prazos','O direito de reclamar por vícios aparentes de produtos duráveis caduca em:','30 dias.','60 dias.','90 dias.','5 anos.','C','Art. 26, II, CDC.'],
+  ['Estatuto da Criança e do Adolescente','Ato Infracional','O prazo máximo de internação socioeducativa do adolescente não pode exceder:','1 ano.','2 anos.','3 anos.','5 anos.','C','Art. 121, § 3º, ECA.'],
+  ['Direitos Humanos','Sistema','A Corte Interamericana de Direitos Humanos tem sua sede localizada em:','Washington (EUA).','San José (Costa Rica).','Genebra (Suíça).','Brasília (Brasil).','B','Pacto de San José da Costa Rica.'],
+  ['Direito Ambiental','Princípios','O princípio que exige que o poluidor arque com os custos da prevenção e reparação ambiental é o do:','Usuário-recebedor.','Poluidor-pagador.','Desenvolvimento absoluto.','Precaução inversa.','B','Art. 225, § 3º, CF/88.'],
+  ['Filosofia do Direito','Teorias','A Teoria Pura do Direito, baseada na norma fundamental hipotética, foi elaborada por:','Miguel Reale.','Hans Kelsen.','Herbert Hart.','Ronald Dworkin.','B','Hans Kelsen, Teoria Pura do Direito.'],
+  ['Direito Previdenciário','RGPS','O salário-maternidade, a aposentadoria e o auxílio por incapacidade temporária pertencem ao:','RJU.','RGPS.','Sistema S.','FGTS.','B','Lei 8.213/91.'],
+  ['Direito Financeiro','Orçamento','As três leis orçamentárias previstas na CF/88 são:','LDO, LRF e PPA.','PPA, LDO e LOA.','LOA, LRF e LC.','PPA, LRF e Decreto.','B','Art. 165, CF/88.'],
+  ['Direito Eleitoral','Ações','A ação que visa impugnar mandato eletivo obtido com abuso de poder econômico, corrupção ou fraude é a:','AIJE.','AIME.','RCED.','ADI.','B','Art. 14, § 10, CF/88.']
+];
+
+const BUILTIN_QS = RAW_QS.map(([discipline, topic, statement, A, B, C, D, correct, comment], i) => ({
+  id: `qb-${i + 1}`, discipline, topic, statement, options: { A, B, C, D }, correct, comment
+}));
+
 const iso = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return d.toLocaleDateString('sv-SE'); };
 const br = (s) => (s ? s.split('-').reverse().join('/') : '-');
 const uid = (p) => `${p}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const progress = (topics) => pct(topics.reduce((n, t) => n + !!t.theory + !!t.questions, 0), topics.length * 2);
-
-const INITIAL_QUESTIONS = [
-  {
-    id: 'qb-1',
-    discipline: 'Ética Profissional',
-    topic: 'Direitos e Prerrogativas do Advogado',
-    statement: 'Segundo o Estatuto da Advocacia (Lei 8.906/94), é direito do advogado comunicar-se com seus clientes, pessoal e reservadamente, mesmo sem procuração, quando estes se acharem presos:',
-    options: {
-      A: 'Somente com autorização judicial prévia.',
-      B: 'Apenas se não forem considerados incomunicáveis.',
-      C: 'Mesmo sem procuração e ainda que considerados incomunicáveis.',
-      D: 'Apenas em dias úteis e durante o horário comercial.'
-    },
-    correct: 'C',
-    comment: 'Art. 7º, inciso III, da Lei 8.906/94 (Estatuto da OAB).'
-  },
-  {
-    id: 'qb-2',
-    discipline: 'Direito Constitucional',
-    topic: 'Remédios Constitucionais',
-    statement: 'Para proteger direito líquido e certo, não amparado por habeas corpus ou habeas data, quando o responsável pela ilegalidade ou abuso de poder for autoridade pública, cabe:',
-    options: {
-      A: 'Ação Popular.',
-      B: 'Mandado de Segurança.',
-      C: 'Mandado de Injunção.',
-      D: 'Ação Civil Pública.'
-    },
-    correct: 'B',
-    comment: 'Art. 5º, inciso LXIX, da Constituição Federal de 1988.'
-  },
-  {
-    id: 'qb-3',
-    discipline: 'Direito Administrativo',
-    topic: 'Licitações e Contratos (Lei 14.133)',
-    statement: 'De acordo com a Lei 14.133/2021 (Nova Lei de Licitações), a modalidade obrigatória para aquisição de bens e serviços comuns é:',
-    options: {
-      A: 'Concorrência.',
-      B: 'Diálogo Competitivo.',
-      C: 'Pregão.',
-      D: 'Leilão.'
-    },
-    correct: 'C',
-    comment: 'Art. 29 da Lei 14.133/2021: o pregão é obrigatório para bens e serviços comuns.'
-  }
-];
+const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
 
 const INITIAL = {
   disciplines: SEED.split('\n').map((line) => {
@@ -101,7 +107,7 @@ const INITIAL = {
   attempts: [],
   errorNotebook: [],
   schedule: Object.fromEntries(DAYS.map((d) => [d, []])),
-  questionBank: INITIAL_QUESTIONS,
+  questionBank: BUILTIN_QS,
   studyStats: { streak: 0, lastStudyDate: '', dailyGoal: 2, todayCount: 0, todayDate: iso() },
 };
 
@@ -125,15 +131,12 @@ const Empty = ({ children }) => <p className="card mut text-sm text-center py-8"
 const Select = ({ name, options, ...p }) => <select name={name} className="inp" {...p}>{options.map((o) => <option key={o}>{o}</option>)}</select>;
 
 function Timer() {
-  const [mode, setMode] = useState(5 * 3600);
-  const [left, setLeft] = useState(5 * 3600);
+  const [mode, setMode] = useState(18000);
+  const [left, setLeft] = useState(18000);
   const [end, setEnd] = useState(null);
   useEffect(() => {
     if (!end) return;
-    const i = setInterval(() => {
-      const s = Math.max(0, Math.round((end - Date.now()) / 1000));
-      setLeft(s); if (!s) setEnd(null);
-    }, 250);
+    const i = setInterval(() => { const s = Math.max(0, Math.round((end - Date.now()) / 1000)); setLeft(s); if (!s) setEnd(null); }, 250);
     return () => clearInterval(i);
   }, [end]);
   const reset = (m) => { setEnd(null); setMode(m); setLeft(m); };
@@ -152,44 +155,24 @@ function QuestionCard({ q, chosen, reveal, onPick, onDelete }) {
   return (
     <div className="card space-y-3">
       <div className="flex justify-between items-start gap-2">
-        <div>
-          <small className="acc font-semibold">{q.discipline}{q.topic ? ` • ${q.topic}` : ''}</small>
-        </div>
+        <small className="acc font-semibold">{q.discipline}{q.topic ? ` • ${q.topic}` : ''}</small>
         {onDelete && <Del onClick={onDelete} label="Excluir questão" />}
       </div>
       <p className="text-sm leading-relaxed">{q.statement}</p>
       <div className="grid gap-2">
         {ABCD.map((o) => {
-          const isCorrect = o === q.correct;
-          const isChosen = o === chosen;
-          let borderColor = 'var(--line)';
-          if (reveal && isCorrect) borderColor = 'var(--ok)';
-          else if (reveal && isChosen && !isCorrect) borderColor = 'var(--bad)';
-          else if (isChosen) borderColor = 'var(--acc)';
+          const isOk = o === q.correct, isPick = o === chosen;
+          const borderColor = reveal && isOk ? 'var(--ok)' : reveal && isPick && !isOk ? 'var(--bad)' : isPick ? 'var(--acc)' : 'var(--line)';
           return (
-            <button
-              key={o}
-              disabled={reveal}
-              onClick={() => onPick(o)}
-              className="btn text-left w-full"
-              style={{
-                justifyContent: 'flex-start',
-                borderColor,
-                borderWidth: (reveal && isCorrect) || isChosen ? 2 : 1,
-                opacity: reveal && !isCorrect && !isChosen ? 0.65 : 1
-              }}
-            >
-              <b className="shrink-0">{o})</b>
-              <span className="font-normal">{q.options[o]}</span>
+            <button key={o} disabled={reveal} onClick={() => onPick(o)} className="btn text-left w-full" style={{ justifyContent: 'flex-start', borderColor, borderWidth: (reveal && isOk) || isPick ? 2 : 1, opacity: reveal && !isOk && !isPick ? 0.65 : 1 }}>
+              <b className="shrink-0">{o})</b><span className="font-normal">{q.options[o]}</span>
             </button>
           );
         })}
       </div>
       {reveal && (
         <div className={`text-xs rounded-lg p-3 space-y-1 ${chosen === q.correct ? 'ok' : 'bad'}`} style={{ background: 'var(--bg)' }}>
-          <p className="font-bold">
-            {chosen === q.correct ? 'Correta!' : `Errou — Gabarito: ${q.correct}. (Enviada para Revisar / Flashcards)`}
-          </p>
+          <p className="font-bold">{chosen === q.correct ? 'Correta!' : `Errou — Gabarito: ${q.correct}. (Enviada para Revisar / Flashcards)`}</p>
           {q.comment && <p className="mut font-normal">{q.comment}</p>}
         </div>
       )}
@@ -202,20 +185,24 @@ function App({ user, profile }) {
   const [db, setDb] = useState(INITIAL);
   const [dark, setDark] = useState(() => localStorage.getItem('oab_foco_theme') === 'dark');
   const [tab, setTab] = useState('home');
-  const [open, setOpen] = useState('etica');
+  const [open, setOpen] = useState(null); // disciplinas iniciam fechadas
   const [query, setQuery] = useState('');
-  const [exam, setExam] = useState(null); // { id, answers, result }
+  const [exam, setExam] = useState(null);
   const [form, setForm] = useState(false);
   const [filter, setFilter] = useState('Todos');
   const [toast, setToast] = useState('');
 
-  // Estados da nova aba de Questões (Banco Local + Cadastro)
-  const [qFilterDisc, setQFilterDisc] = useState('Todas');
-  const [qSearch, setQSearch] = useState('');
-  const [qAnswers, setQAnswers] = useState({}); // { [q.id]: 'A'|'B'|'C'|'D' }
+  // Questões individuais e embaralhadas
+  const [qDisc, setQDisc] = useState('Todas');
+  const [qIdx, setQIdx] = useState(0);
+  const [qAnswers, setQAnswers] = useState({});
+  const [qOrder, setQOrder] = useState(() => shuffle(BUILTIN_QS.map((q) => q.id)));
   const [showNewQ, setShowNewQ] = useState(false);
 
-  const { disciplines, exams, attempts, errorNotebook: errors, schedule, studyStats: st, questionBank = [] } = db;
+  const { disciplines, exams, attempts, errorNotebook: errors, schedule, studyStats: st } = db;
+  // mescla banco salvo na nuvem com o banco embutido para garantir todas as 50 questões
+  const bankMap = new Map([...BUILTIN_QS, ...(db.questionBank || [])].map((q) => [q.id, q]));
+  const questionBank = [...bankMap.values()];
   const names = disciplines.map((d) => d.name);
   const reminders = db.law?.reminders || [7, 15, 30];
   const STAGES = { r1: reminders[0], r7: reminders[1], r30: reminders[2] };
@@ -228,19 +215,18 @@ function App({ user, profile }) {
   const submit = (fn) => (e) => { e.preventDefault(); fn(Object.fromEntries(new FormData(e.target)), e.target); };
 
   useEffect(() => { localStorage.setItem('oab_foco_theme', dark ? 'dark' : 'light'); }, [dark]);
-  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t); }, [toast]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2500); return () => clearTimeout(t); }, [toast]);
 
   const { sync, loaded } = useCloud(user, admin, db, setDb, INITIAL);
 
   const topics = disciplines.flatMap((d) => d.topics);
   const due = disciplines.flatMap((d) => d.topics.flatMap((t) => Object.keys(STAGES).filter((s) => t.reviews?.[s] && !t.reviews[s].done && t.reviews[s].date <= iso()).map((s) => ({ d, t, s }))));
-  const today = st.todayDate === iso() ? st.todayCount : 0;
   const streak = st.lastStudyDate >= iso(-1) ? st.streak : 0;
   const pending = errors.filter((e) => e.status === 'pending').length;
   const todayName = DAYS[(new Date().getDay() + 6) % 7];
   const todayItems = schedule[todayName] || [];
   const plan = todayItems.filter((i) => !i.done).length;
-  const alerts = [due.length && `${due.length} revisão(ões) para hoje`, plan && `${plan} item(ns) no cronograma de hoje`, today < st.dailyGoal && `Meta do dia: ${today} de ${st.dailyGoal}`, pending && `${pending} flashcard(s) pendente(s)`, ...db.notices.map((n) => n.text)].filter(Boolean);
+  const alerts = [due.length && `${due.length} revisão(ões) para hoje`, plan && `${plan} item(ns) no cronograma de hoje`, pending && `${pending} flashcard(s) pendente(s)`, ...db.notices.map((n) => n.text)].filter(Boolean);
 
   const bestScore = attempts.length ? Math.max(...attempts.map((a) => a.correct)) : 0;
   const avgScore = attempts.length ? Math.round(attempts.reduce((n, a) => n + a.correct, 0) / attempts.length) : 0;
@@ -253,29 +239,30 @@ function App({ user, profile }) {
     if (v) { activity(); setToast(field === 'theory' ? `Revisões agendadas: ${reminders.join(', ')} dias` : 'Questões concluídas'); }
   };
 
-  const handleAnswerQuestion = (q, picked) => {
+  // Monta fila de questões na ordem embaralhada e filtrada
+  const orderedQs = [
+    ...qOrder.map((id) => bankMap.get(id)).filter(Boolean),
+    ...questionBank.filter((q) => !qOrder.includes(q.id))
+  ].filter((q) => qDisc === 'Todas' || q.discipline === qDisc);
+  const activeQ = orderedQs[Math.min(qIdx, Math.max(0, orderedQs.length - 1))];
+  const qHits = orderedQs.filter((q) => qAnswers[q.id] === q.correct).length;
+  const qAnswered = orderedQs.filter((q) => qAnswers[q.id]).length;
+
+  const newShuffle = () => {
+    setQOrder(shuffle(questionBank.map((q) => q.id)));
+    setQAnswers({});
+    setQIdx(0);
+    setToast('Questões embaralhadas!');
+  };
+
+  const handleAnswer = (q, picked) => {
     if (qAnswers[q.id]) return;
-    setQAnswers((prev) => ({ ...prev, [q.id]: picked }));
+    setQAnswers((p) => ({ ...p, [q.id]: picked }));
     activity(1);
     if (picked !== q.correct) {
-      const errItem = {
-        id: uid('err'),
-        examTitle: 'Banco de Questões',
-        questionNumber: questionBank.findIndex((x) => x.id === q.id) + 1,
-        discipline: q.discipline,
-        marked: picked,
-        official: q.correct,
-        doubt: q.statement,
-        article: q.comment || '',
-        reason: '',
-        status: 'pending',
-        date: br(iso())
-      };
-      set('errorNotebook', (l) => [errItem, ...l]);
-      setToast('Errou! Questão enviada para o Caderno de Erros e Flashcards.');
-    } else {
-      setToast('Boa! Resposta correta.');
-    }
+      set('errorNotebook', (l) => [{ id: uid('err'), examTitle: 'Banco de Questões', questionNumber: qIdx + 1, discipline: q.discipline, marked: picked, official: q.correct, doubt: q.statement, article: q.comment || '', reason: '', status: 'pending', date: br(iso()) }, ...l]);
+      setToast('Errou! Enviada para o Caderno de Erros.');
+    } else setToast('Resposta correta!');
   };
 
   const current = exams.find((e) => e.id === exam?.id);
@@ -303,13 +290,6 @@ function App({ user, profile }) {
 
   const SyncIcon = sync === 'saved' ? Cloud : sync === 'error' ? CloudOff : Loader2;
 
-  const filteredQuestions = questionBank.filter((q) => {
-    const matchDisc = qFilterDisc === 'Todas' || q.discipline === qFilterDisc;
-    const qText = `${q.discipline} ${q.topic || ''} ${q.statement} ${q.comment || ''}`.toLowerCase();
-    const matchSearch = qText.includes(qSearch.toLowerCase());
-    return matchDisc && matchSearch;
-  });
-
   return (
     <div className={`app min-h-screen md:flex ${dark ? 'dark' : ''}`}>
       <style>{CSS}</style>
@@ -329,17 +309,11 @@ function App({ user, profile }) {
 
         <main className="max-w-5xl mx-auto px-4 space-y-4">
           <SubNav tab={tab} go={setTab} />
-
           {!loaded ? <Empty>Carregando seus estudos…</Empty> : <>
 
-          {/* ===================== DASHBOARD (HOME) ===================== */}
           {tab === 'home' && <div className="space-y-4">
-            {/* Cabeçalho + Atalhos Rápidos */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold">Painel de Estudos</h2>
-                <p className="mut text-xs">Hoje é {todayName}, {br(iso())}. Foco nos 40 pontos.</p>
-              </div>
+              <div><h2 className="text-xl font-bold">Painel de Estudos</h2><p className="mut text-xs">{todayName}, {br(iso())} • {questionBank.length} questões no banco</p></div>
               <div className="flex flex-wrap gap-2">
                 <button className="btn pri" onClick={() => setTab('quest')}><HelpCircle size={15} />Treinar Questões</button>
                 <button className="btn" onClick={() => setTab('cards')}><Layers size={15} />Flashcards ({pending})</button>
@@ -347,108 +321,64 @@ function App({ user, profile }) {
               </div>
             </div>
 
-            {/* 4 KPIs principais */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="card space-y-2">
-                <p className="mut text-xs font-semibold flex items-center justify-between">EDITAL <BookOpen size={14} className="acc" /></p>
+                <p className="mut text-xs font-semibold flex justify-between">EDITAL <BookOpen size={14} className="acc" /></p>
                 <p className="text-3xl font-bold acc tabular-nums">{editalPct}%</p>
                 <Bar v={editalPct} />
               </div>
-
-              <div className="card space-y-2">
-                <p className="mut text-xs font-semibold flex items-center justify-between">META DIÁRIA <Target size={14} className="ok" /></p>
-                <div className="flex items-center gap-2">
-                  <span className="text-3xl font-bold tabular-nums">{today}</span>
-                  <span className="mut text-sm">de</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={50}
-                    aria-label="Meta diária"
-                    className="inp text-center font-bold"
-                    style={{ width: 58, padding: '.25rem' }}
-                    value={st.dailyGoal}
-                    onChange={(e) => set('studyStats', (s) => ({ ...s, dailyGoal: Math.max(1, +e.target.value || 1) }))}
-                  />
-                </div>
-                <Bar v={Math.min(100, pct(today, st.dailyGoal))} />
-              </div>
-
               <div className="card space-y-1">
-                <p className="mut text-xs font-semibold flex items-center justify-between">SIMULADOS <CheckCircle2 size={14} className={bestScore >= 40 ? 'ok' : 'bad'} /></p>
+                <p className="mut text-xs font-semibold flex justify-between">REVISÕES HOJE <RotateCcw size={14} className="acc" /></p>
+                <p className="text-3xl font-bold tabular-nums">{due.length}</p>
+                <p className="mut text-xs">{due.length ? 'Aguardando revisão' : 'Tudo em dia!'}</p>
+              </div>
+              <div className="card space-y-1">
+                <p className="mut text-xs font-semibold flex justify-between">SIMULADOS <CheckCircle2 size={14} className={bestScore >= 40 ? 'ok' : 'bad'} /></p>
                 <p className="text-3xl font-bold tabular-nums">{bestScore}<span className="mut text-sm font-normal">/80</span></p>
                 <p className="mut text-xs">Média: <b>{avgScore}</b> • Corte: 40</p>
               </div>
-
-              <button className="card space-y-1 text-left hover:border-blue-500 transition-colors" onClick={() => setTab('errors')}>
-                <p className="mut text-xs font-semibold flex items-center justify-between">PENDENTES <AlertCircle size={14} className="text-orange-500" /></p>
+              <button className="card space-y-1 text-left" onClick={() => setTab('errors')}>
+                <p className="mut text-xs font-semibold flex justify-between">CADERNO <AlertCircle size={14} className="text-orange-500" /></p>
                 <p className="text-3xl font-bold tabular-nums">{pending}</p>
-                <p className="acc text-xs font-semibold flex items-center gap-1">Abrir Caderno de Erros <ArrowRight size={12} /></p>
+                <p className="acc text-xs font-semibold flex items-center gap-1">Revisar erros <ArrowRight size={12} /></p>
               </button>
             </section>
 
-            {/* Grade: Cronograma de Hoje + Revisões Espaçadas */}
             <div className="grid md:grid-cols-2 gap-3">
               <section className="card space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold flex items-center gap-2"><Calendar size={16} className="acc" />Cronograma de {todayName}</h3>
-                  <button className="acc text-xs font-semibold" onClick={() => setTab('week')}>Ver semana</button>
-                </div>
-                {!todayItems.length ? (
-                  <p className="mut text-sm py-3">Nenhuma matéria agendada para hoje.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {todayItems.map((i) => (
-                      <label key={i.id} className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer text-sm ${i.done ? 'line-through mut' : ''}`} style={{ borderColor: 'var(--line)' }}>
-                        <input
-                          type="checkbox"
-                          checked={i.done}
-                          onChange={() => {
-                            set('schedule', (s) => ({ ...s, [todayName]: s[todayName].map((x) => (x.id === i.id ? { ...x, done: !x.done } : x)) }));
-                            if (!i.done) activity();
-                          }}
-                        />
-                        <span className="flex-1 font-medium">{i.discipline}</span>
-                        <span className="mut text-xs">{i.period}</span>
-                      </label>
-                    ))}
-                  </div>
+                <div className="flex justify-between"><h3 className="font-bold flex items-center gap-2"><Calendar size={16} className="acc" />Cronograma de {todayName}</h3><button className="acc text-xs font-semibold" onClick={() => setTab('week')}>Ver semana</button></div>
+                {!todayItems.length ? <p className="mut text-sm py-3">Nenhuma matéria agendada para hoje.</p> : (
+                  <div className="space-y-2">{todayItems.map((i) => (
+                    <label key={i.id} className={`flex items-center gap-3 p-2 rounded-lg border cursor-pointer text-sm ${i.done ? 'line-through mut' : ''}`} style={{ borderColor: 'var(--line)' }}>
+                      <input type="checkbox" checked={i.done} onChange={() => { set('schedule', (s) => ({ ...s, [todayName]: s[todayName].map((x) => (x.id === i.id ? { ...x, done: !x.done } : x)) })); if (!i.done) activity(); }} />
+                      <span className="flex-1 font-medium">{i.discipline}</span><span className="mut text-xs">{i.period}</span>
+                    </label>
+                  ))}</div>
                 )}
               </section>
-
               <section className="card space-y-3">
-                <div className="flex items-center justify-between">
-                  <h3 className="font-bold flex items-center gap-2"><RotateCcw size={16} className="acc" />Revisões de hoje ({due.length})</h3>
-                  <span className="mut text-xs">{reminders.join('/')}d</span>
-                </div>
-                {!due.length ? (
-                  <p className="mut text-sm py-3">Tudo em dia! Marque “Teoria” em um assunto para agendar revisões automáticas.</p>
-                ) : (
-                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                    {due.map(({ d, t, s }) => (
-                      <div key={t.id + s} className="flex items-center justify-between gap-3 border-t pt-2 first:border-t-0 first:pt-0" style={{ borderColor: 'var(--line)' }}>
-                        <p className="text-sm"><b>{t.title}</b><br /><span className="mut text-xs">{d.name} • {STAGES[s]}d • {br(t.reviews[s].date)}</span></p>
-                        <button className="btn shrink-0" onClick={() => { patchTopic(d.id, t.id, (x) => ({ ...x, reviews: { ...x.reviews, [s]: { ...x.reviews[s], done: true } } })); activity(); setToast('Revisão concluída'); }}><Check size={14} />Revisei</button>
-                      </div>
-                    ))}
-                  </div>
+                <div className="flex justify-between"><h3 className="font-bold flex items-center gap-2"><RotateCcw size={16} className="acc" />Revisões de hoje ({due.length})</h3><span className="mut text-xs">{reminders.join('/')}d</span></div>
+                {!due.length ? <p className="mut text-sm py-3">Marque “Teoria” em um assunto para agendar revisões.</p> : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">{due.map(({ d, t, s }) => (
+                    <div key={t.id + s} className="flex items-center justify-between gap-3 border-t pt-2 first:border-t-0 first:pt-0" style={{ borderColor: 'var(--line)' }}>
+                      <p className="text-sm"><b>{t.title}</b><br /><span className="mut text-xs">{d.name} • {STAGES[s]}d • {br(t.reviews[s].date)}</span></p>
+                      <button className="btn shrink-0" onClick={() => { patchTopic(d.id, t.id, (x) => ({ ...x, reviews: { ...x.reviews, [s]: { ...x.reviews[s], done: true } } })); activity(); setToast('Revisão concluída'); }}><Check size={14} />Revisei</button>
+                    </div>
+                  ))}</div>
                 )}
               </section>
             </div>
 
-            {/* Alta Incidência */}
             <section className="card grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3">
-              <h3 className="font-bold sm:col-span-2 lg:col-span-3 flex items-center gap-2"><Flame size={16} className="text-orange-500" />Disciplinas de Alta Incidência</h3>
+              <h3 className="font-bold sm:col-span-2 lg:col-span-3 flex items-center gap-2"><Flame size={16} className="text-orange-500" />Alta Incidência</h3>
               {disciplines.filter((d) => d.highWeight).map((d) => (
-                <button key={d.id} className="text-left space-y-1 hover:opacity-80 transition-opacity" onClick={() => { setTab('disc'); setOpen(d.id); setQuery(''); }}>
-                  <span className="flex justify-between text-sm"><span>{d.name}</span><span className="mut font-semibold">{progress(d.topics)}%</span></span>
-                  <Bar v={progress(d.topics)} />
+                <button key={d.id} className="text-left space-y-1" onClick={() => { setTab('disc'); setOpen(d.id); setQuery(''); }}>
+                  <span className="flex justify-between text-sm"><span>{d.name}</span><span className="mut font-semibold">{progress(d.topics)}%</span></span><Bar v={progress(d.topics)} />
                 </button>
               ))}
             </section>
           </div>}
 
-          {/* ===================== DISCIPLINAS ===================== */}
           {tab === 'disc' && <>
             <div className="grid sm:grid-cols-2 gap-2">
               <label className="flex items-center gap-2"><Search size={16} className="mut" /><input className="inp" placeholder="Buscar disciplina ou assunto" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
@@ -458,7 +388,7 @@ function App({ user, profile }) {
               <section key={d.id} className="card space-y-3">
                 <div className="flex items-center gap-2">
                   <button className="flex-1 text-left space-y-1" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>
-                    <span className="flex justify-between gap-2 text-sm font-semibold"><span>{d.name}{d.highWeight && <Flame size={13} className="inline ml-1 text-orange-500" aria-label="Alta incidência" />}</span><span className="mut">{progress(d.topics)}% <ChevronDown size={15} className={`inline transition-transform ${open === d.id ? 'rotate-180' : ''}`} /></span></span><Bar v={progress(d.topics)} />
+                    <span className="flex justify-between gap-2 text-sm font-semibold"><span>{d.name}{d.highWeight && <Flame size={13} className="inline ml-1 text-orange-500" />}</span><span className="mut">{progress(d.topics)}% <ChevronDown size={15} className={`inline transition-transform ${open === d.id ? 'rotate-180' : ''}`} /></span></span><Bar v={progress(d.topics)} />
                   </button>
                   {admin && <Del label={`Excluir ${d.name}`} onClick={() => set('disciplines', (l) => l.filter((x) => x.id !== d.id))} />}
                 </div>
@@ -476,7 +406,6 @@ function App({ user, profile }) {
             ))}
           </>}
 
-          {/* ===================== CRONOGRAMA ===================== */}
           {tab === 'week' && <>
             <form className="card grid sm:grid-cols-4 gap-2" onSubmit={submit(({ day, discipline, period }) => { set('schedule', (s) => ({ ...s, [day]: [...(s[day] || []), { id: uid('sch'), discipline, period, done: false }] })); setToast('Adicionado ao cronograma'); })}>
               <Select name="day" options={DAYS} /><Select name="discipline" options={names} /><Select name="period" options={['Manhã', 'Tarde', 'Noite']} /><button className="btn pri"><Plus size={15} />Adicionar</button>
@@ -496,7 +425,6 @@ function App({ user, profile }) {
             </div>
           </>}
 
-          {/* ===================== PROVAS / GABARITO ===================== */}
           {tab === 'exams' && !current && <>
             {admin && <button className="btn pri" onClick={() => setForm(!form)}><Plus size={15} />Nova prova</button>}
             {form && (
@@ -509,7 +437,6 @@ function App({ user, profile }) {
                 <input name="title" required className="inp" placeholder="Nome da prova" /><input name="year" className="inp" defaultValue={new Date().getFullYear()} aria-label="Ano" />
                 <input name="color" className="inp" defaultValue="Caderno Branco" aria-label="Caderno" /><input name="total" type="number" min={1} max={200} className="inp" defaultValue={80} aria-label="Quantidade de questões" />
                 <textarea name="key" required rows={2} className="inp sm:col-span-2" placeholder="Gabarito oficial: ABCDABCD…" />
-                <p className="mut text-xs sm:col-span-2">A divisão por disciplina segue o padrão FGV. Questões anuladas exigem uma letra qualquer.</p>
                 <button className="btn pri sm:col-span-2">Salvar prova</button>
               </form>
             )}
@@ -552,7 +479,6 @@ function App({ user, profile }) {
             </div>
           </>}
 
-          {/* ===================== CADERNO DE ERROS ===================== */}
           {tab === 'errors' && <>
             <div className="flex gap-2">{['Todos', 'Pendentes', 'Revisados'].map((f) => <button key={f} className={`btn ${filter === f ? 'pri' : ''}`} onClick={() => setFilter(f)}>{f}</button>)}</div>
             {(() => {
@@ -572,82 +498,56 @@ function App({ user, profile }) {
             })()}
           </>}
 
-          {/* ===================== NOVA ABA DE QUESTÕES (BANCO LOCAL) ===================== */}
           {tab === 'quest' && <div className="space-y-4">
-            <section className="card flex flex-wrap items-center gap-2 justify-between">
-              <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[14rem]">
-                <select className="inp" style={{ width: 'auto' }} value={qFilterDisc} onChange={(e) => setQFilterDisc(e.target.value)}>
-                  <option value="Todas">Todas as disciplinas</option>
-                  {names.map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-                <input className="inp" style={{ maxWidth: 260 }} placeholder="Buscar no enunciado..." value={qSearch} onChange={(e) => setQSearch(e.target.value)} />
-              </div>
-              <div className="flex items-center gap-2">
-                {Object.keys(qAnswers).length > 0 && (
-                  <button className="btn" onClick={() => setQAnswers({})}><RotateCcw size={14} />Limpar respostas</button>
-                )}
-                <button className="btn pri" onClick={() => setShowNewQ(!showNewQ)}><Plus size={15} />Nova questão</button>
+            <section className="card flex flex-wrap items-center justify-between gap-2">
+              <select className="inp" style={{ width: 'auto' }} value={qDisc} onChange={(e) => { setQDisc(e.target.value); setQIdx(0); }}>
+                <option value="Todas">Todas ({questionBank.length})</option>
+                {names.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+              <div className="flex flex-wrap gap-2">
+                <button className="btn" onClick={newShuffle}><Shuffle size={14} />Embaralhar</button>
+                <button className="btn pri" onClick={() => setShowNewQ(!showNewQ)}><Plus size={15} />Nova</button>
               </div>
             </section>
 
             {showNewQ && (
-              <form
-                className="card grid sm:grid-cols-2 gap-3"
-                onSubmit={submit((v, f) => {
-                  const nova = {
-                    id: uid('qb'),
-                    discipline: v.discipline,
-                    topic: v.topic.trim(),
-                    statement: v.statement.trim(),
-                    options: { A: v.A.trim(), B: v.B.trim(), C: v.C.trim(), D: v.D.trim() },
-                    correct: v.correct,
-                    comment: v.comment.trim()
-                  };
-                  set('questionBank', (l) => [nova, ...l]);
-                  f.reset();
-                  setShowNewQ(false);
-                  setToast('Questão adicionada ao banco!');
-                })}
-              >
-                <h3 className="font-bold sm:col-span-2">Cadastrar nova questão</h3>
-                <Select name="discipline" options={names} />
-                <input name="topic" className="inp" placeholder="Assunto (ex: Remédios Constitucionais)" />
+              <form className="card grid sm:grid-cols-2 gap-3" onSubmit={submit((v, f) => {
+                const nova = { id: uid('qb'), discipline: v.discipline, topic: v.topic.trim(), statement: v.statement.trim(), options: { A: v.A.trim(), B: v.B.trim(), C: v.C.trim(), D: v.D.trim() }, correct: v.correct, comment: v.comment.trim() };
+                set('questionBank', (l) => [nova, ...l]);
+                setQOrder((o) => [nova.id, ...o]);
+                setQIdx(0); f.reset(); setShowNewQ(false); setToast('Questão adicionada!');
+              })}>
+                <Select name="discipline" options={names} /><input name="topic" className="inp" placeholder="Assunto" />
                 <textarea name="statement" required rows={3} className="inp sm:col-span-2" placeholder="Enunciado da questão..." />
-                <input name="A" required className="inp" placeholder="Alternativa A" />
-                <input name="B" required className="inp" placeholder="Alternativa B" />
-                <input name="C" required className="inp" placeholder="Alternativa C" />
-                <input name="D" required className="inp" placeholder="Alternativa D" />
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="font-semibold shrink-0">Gabarito:</span>
-                  <Select name="correct" options={ABCD} />
-                </label>
-                <input name="comment" className="inp" placeholder="Artigo / Comentário (opcional)" />
-                <div className="sm:col-span-2 flex justify-end gap-2">
-                  <button type="button" className="btn" onClick={() => setShowNewQ(false)}>Cancelar</button>
-                  <button type="submit" className="btn pri">Salvar questão</button>
-                </div>
+                <input name="A" required className="inp" placeholder="Alternativa A" /><input name="B" required className="inp" placeholder="Alternativa B" />
+                <input name="C" required className="inp" placeholder="Alternativa C" /><input name="D" required className="inp" placeholder="Alternativa D" />
+                <Select name="correct" options={ABCD} /><input name="comment" className="inp" placeholder="Artigo / Comentário" />
+                <button type="submit" className="btn pri sm:col-span-2">Salvar questão</button>
               </form>
             )}
 
-            {!filteredQuestions.length ? (
-              <Empty>Nenhuma questão encontrada para este filtro. Clique em <b>Nova questão</b> para adicionar.</Empty>
-            ) : (
-              <div className="space-y-3">
-                {filteredQuestions.map((q) => (
-                  <QuestionCard
-                    key={q.id}
-                    q={q}
-                    chosen={qAnswers[q.id]}
-                    reveal={!!qAnswers[q.id]}
-                    onPick={(opt) => handleAnswerQuestion(q, opt)}
-                    onDelete={() => set('questionBank', (l) => l.filter((x) => x.id !== q.id))}
-                  />
-                ))}
+            {!activeQ ? <Empty>Nenhuma questão nesta disciplina.</Empty> : <>
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs mut font-semibold">
+                  <span>Questão {qIdx + 1} de {orderedQs.length}</span>
+                  <span>Acertos: <b className="ok">{qHits}</b> / {qAnswered}</span>
+                </div>
+                <Bar v={pct(qIdx + 1, orderedQs.length)} />
               </div>
-            )}
+              <QuestionCard
+                q={activeQ}
+                chosen={qAnswers[activeQ.id]}
+                reveal={!!qAnswers[activeQ.id]}
+                onPick={(opt) => handleAnswer(activeQ, opt)}
+                onDelete={!BUILTIN_QS.some((b) => b.id === activeQ.id) ? () => set('questionBank', (l) => l.filter((x) => x.id !== activeQ.id)) : undefined}
+              />
+              <div className="flex justify-between gap-2">
+                <button className="btn" disabled={qIdx === 0} onClick={() => setQIdx((i) => Math.max(0, i - 1))}><ChevronLeft size={16} />Anterior</button>
+                <button className="btn pri" disabled={qIdx >= orderedQs.length - 1} onClick={() => setQIdx((i) => Math.min(orderedQs.length - 1, i + 1))}>Próxima<ChevronRight size={16} /></button>
+              </div>
+            </>}
           </div>}
 
-          {/* ===================== HISTÓRICO ===================== */}
           {tab === 'hist' && (!attempts.length ? <Empty>Corrija uma prova para começar o histórico.</Empty> : (
             <>
               <Chart attempts={attempts} />
@@ -661,7 +561,6 @@ function App({ user, profile }) {
             </>
           ))}
 
-          {/* ===================== FLASHCARDS & ADMIN ===================== */}
           {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
           {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} reminders={reminders} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>}
           </>}
@@ -675,4 +574,4 @@ function App({ user, profile }) {
 export default function Root() {
   return <Gate css={CSS}>{(user, profile) => <App user={user} profile={profile} />}</Gate>;
 }
-export { Root as App }; // o main.jsx importa { App }
+export { Root as App };
