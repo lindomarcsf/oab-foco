@@ -229,7 +229,7 @@ const INITIAL_EXAMS = [
   },
 ];
 
-function App() {
+export function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
 
@@ -1262,5 +1262,3 @@ function App() {
     </div>
   );
 }
-
-export default App;
