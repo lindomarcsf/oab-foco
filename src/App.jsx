@@ -229,7 +229,7 @@ const INITIAL_EXAMS = [
   },
 ];
 
-export default function App() {
+function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
 
@@ -286,7 +286,6 @@ export default function App() {
           if (Array.isArray(data.data.attempts)) setAttempts(data.data.attempts);
           setSyncStatus('saved');
         } else {
-          // Fallback to localStorage if row does not exist yet
           const local = localStorage.getItem('oab_foco_data');
           if (local) {
             const parsed = JSON.parse(local);
@@ -514,7 +513,6 @@ export default function App() {
     if (!title) return;
     const total = Math.max(1, Number(newExamForm.totalQuestions) || 80);
 
-    // Parse letters A, B, C, D from pasted answer key text
     const cleaned = newExamForm.answerKeyText
       .toUpperCase()
       .replace(/[^ABCD]/g, '')
@@ -581,7 +579,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            {/* Sync Status Badge */}
             <div
               className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${
                 syncStatus === 'saved'
@@ -698,7 +695,6 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* High Weight Disciplines */}
               <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
                 <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
                   <CheckSquare className="w-5 h-5 text-indigo-600" />
@@ -732,7 +728,6 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Recent Attempts */}
               <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
                 <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
                   <Award className="w-5 h-5 text-emerald-600" />
@@ -1071,7 +1066,6 @@ export default function App() {
                 </div>
               </>
             ) : (
-              /* Active Exam Answer Sheet */
               <div className="space-y-6">
                 <div className={`p-4 rounded-2xl border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${bgCard}`}>
                   <div>
@@ -1111,7 +1105,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Result Summary */}
                 {lastResult && (
                   <div className={`p-5 rounded-2xl border shadow-sm space-y-4 ${bgCard}`}>
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1178,7 +1171,6 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Answer Sheet Grid */}
                 <div className={`p-5 rounded-2xl border shadow-sm ${bgCard}`}>
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     {Array.from({ length: selectedExam.totalQuestions }, (_, i) => (
@@ -1270,3 +1262,5 @@ export default function App() {
     </div>
   );
 }
+
+export default App;
