@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { LayoutDashboard, BookOpen, Calendar, FileText, AlertCircle, HelpCircle, History, Moon, Sun, Trash2, Plus, Flame, Play, Pause, RotateCcw, ChevronDown, Check, Cloud, CloudOff, Loader2, Search, Zap, ArrowLeft, Layers, Scale, Shield, LogOut } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import { useCloud, Gate, Notices, Chart, Flashcards, VadeMecum, Admin } from './Extras';
+import { Nav, SubNav, AdminPlus } from './Interface';
 
 const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const ABCD = ['A', 'B', 'C', 'D'];
@@ -179,20 +180,12 @@ function App({ user, profile }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const NAV = [['home', 'Início', LayoutDashboard], ['disc', 'Disciplinas', BookOpen], ['week', 'Cronograma', Calendar], ['exams', 'Provas', FileText], ['errors', 'Erros', AlertCircle], ['quest', 'Questões', HelpCircle], ['hist', 'Histórico', History], ['cards', 'Flashcards', Layers], ['law', 'Vade Mecum', Scale], ...(admin ? [['admin', 'Admin', Shield]] : [])];
   const SyncIcon = sync === 'saved' ? Cloud : sync === 'error' ? CloudOff : Loader2;
 
   return (
     <div className={`app min-h-screen md:flex ${dark ? 'dark' : ''}`}>
       <style>{CSS}</style>
-      <nav className="fixed bottom-0 inset-x-0 z-20 flex overflow-x-auto md:sticky md:top-0 md:h-screen md:w-52 md:flex-col md:p-3 gap-1 border-t md:border-t-0 md:border-r shrink-0" style={{ background: 'var(--card)', borderColor: 'var(--line)' }}>
-        <h1 className="hidden md:block text-xl font-bold acc px-3 py-3">OAB Foco</h1>
-        {NAV.map(([id, label, Icon]) => (
-          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} className={`shrink-0 flex flex-col md:flex-row items-center gap-1 md:gap-3 rounded-lg px-3 py-2 text-xs md:text-sm font-semibold ${tab === id ? 'on' : 'mut'}`}>
-            <Icon size={18} /><span>{label}{id === 'errors' && pending > 0 && ` (${pending})`}</span>
-          </button>
-        ))}
-      </nav>
+      <Nav tab={tab} go={setTab} admin={admin} pending={pending} />
 
       <div className="flex-1 min-w-0 pb-24 md:pb-8">
         <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 max-w-5xl mx-auto">
@@ -207,7 +200,7 @@ function App({ user, profile }) {
         </header>
 
         <main className="max-w-5xl mx-auto px-4 space-y-4">
-          <h2 className="text-2xl font-bold">{NAV.find((n) => n[0] === tab)[1]}</h2>
+          <SubNav tab={tab} go={setTab} />
 
           {!loaded ? <Empty>Carregando seus estudos…</Empty> : <>
           {tab === 'home' && <>
@@ -395,7 +388,7 @@ function App({ user, profile }) {
           ))}
           {tab === 'cards' && <Flashcards errors={errors} onDone={(id) => { set('errorNotebook', (l) => l.map((e) => (e.id === id ? { ...e, status: 'reviewed' } : e))); activity(); }} />}
           {tab === 'law' && <VadeMecum admin={admin} articles={db.articles} law={db.law} names={names} setArticles={(f) => set('articles', f)} setLaw={(f) => set('law', f)} />}
-          {tab === 'admin' && admin && <Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} />}
+          {tab === 'admin' && admin && <><AdminPlus db={db} setDb={setDb} /><Admin me={user.id} notices={db.notices} setNotices={(f) => set('notices', f)} /></>}
           </>}
         </main>
       </div>
