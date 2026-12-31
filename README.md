@@ -99,4 +99,4 @@ A aplicação estará disponível em http://localhost:5173.
 
 ## 👤 Autor
 
-Desenvolvido por **Lindomar da Costa Silva Filho** como projeto prático de desenvolvimento front-end e integração em nuvem.
+Desenvolvido pelo autor como projeto prático de desenvolvimento front-end e integração em nuvem.
