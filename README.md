@@ -1,104 +1,102 @@
-# OAB Foco
+# ⚖️ OAB Foco — Plataforma de Estudos para a 1ª Fase
 
-Plataforma web completa para organização, prática e revisão estratégica da **1ª Fase do Exame da OAB**. Desenvolvida em **React + Vite** com sincronização em nuvem via **Supabase** e fallback automático para armazenamento local (`localStorage`).
+![React](https://img.shields.io/badge/React-18.x-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-Build-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-UI-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Auth_%26_DB-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-Deploy-000000?style=for-the-badge&logo=vercel&logoColor=white)
 
----
-
-## Principais Funcionalidades
-
-### 1. Painel de Estudos (Dashboard)
-* **Visão geral rápida:** progresso percentual do edital, revisões pendentes do dia, melhor pontuação e média nos simulados e total de erros aguardando revisão.
-* **Atalhos diretos:** acesso em um clique para montar uma prova, estudar flashcards ou consultar o gráfico de desempenho.
-* **Agenda integrada:** lista do cronograma do dia com checkboxes de conclusão e painel de revisões espaçadas.
-* **Disciplinas de alta incidência:** barras de progresso clicáveis para priorizar as matérias com maior peso na FGV.
-
-### 2. Cronômetro Flutuante (Modal)
-* Indicador discreto no topo da aplicação com alerta visual na última hora de prova.
-* Modal rápido com três modos: **Prova (5h)**, **Foco / Pomodoro (25m)** e **Personalizado** (defina qualquer duração em minutos).
-
-### 3. Estudo & Organização
-* **Disciplinas e Edital:** todas as disciplinas da 1ª Fase organizadas em acordeão (iniciam recolhidas para manter a tela limpa), com busca em tempo real e controle de *Teoria* e *Questões*.
-* **Revisão Espaçada Automática:** ao marcar *Teoria* como concluída em um assunto, o sistema agenda automaticamente as revisões (configurável pelo painel admin, padrão **7, 15 e 30 dias**).
-* **Cronograma Semanal:** planejamento por dia da semana e período (*Manhã*, *Tarde* e *Noite*).
-* **Leis Oficiais:** atalhos diretos para os textos atualizados no site do Planalto (CF/88, Estatuto da OAB, CC, CPC, CP, CPP, CLT, CTN, CDC, ECA e Lei 14.133).
-
-### 4. Prática & Provas
-* **Banco de Questões Integrado:** 50 questões embutidas cobrindo todas as disciplinas da OAB, com suporte a cadastro de novas questões.
-* **Modos de Prova:** escolha entre **Prova Rápida (10q)**, **Média (20q)**, **Longa (40q)** ou **Completa**, com filtro por disciplina.
-* **Resolução Foco Total:** visualização individual por questão, embaralhamento automático e **gabarito revelado apenas ao finalizar a prova**.
-* **Cartão-Resposta (Simulados):** correção automática com base no gabarito oficial no padrão de faixas da FGV e diagnóstico por disciplina.
-
-### 5. Revisão Unificada (`Erros`, `Desempenho` e `Flashcards`)
-* **Caderno de Erros Inteligente:** todo erro cometido em provas de questões ou simulados é enviado automaticamente para revisão em cards limpos de leitura rápida, destacando **Você marcou** vs. **Gabarito certo**, enunciado e base legal. Permite filtrar por status (*Todos*, *Pendentes*, *Revisados*) e excluir todos de uma vez.
-* **Desempenho:** gráfico de evolução e tabela completa de tentativas com acertos, erros, em branco e status de aprovação.
-* **Flashcards:** gerados automaticamente a partir dos erros pendentes para fixação ativa.
-
-### 6. Administração & Recursos Extras
-* **Modo Claro / Escuro** persistente.
-* **Controle de Acesso (Admin / Usuário):** gerenciamento de provas, gabaritos, avisos globais, ordem de disciplinas/assuntos e prazos de revisão espaçada.
-* **Sistema de Ofensiva (Streak):** acompanha os dias consecutivos de estudo.
+Aplicação web desenvolvida em **React** e **Vite** com backend e autenticação via **Supabase**, projetada para organizar a preparação para a **1ª Fase do Exame da OAB** com painel de desempenho, revisões espaçadas, provas comentadas, cartão-resposta e caderno de erros automático.
 
 ---
 
-## Tecnologias Utilizadas
-
-* **Front-end:** React, Vite, Tailwind CSS
-* **Ícones:** Lucide React
-* **Autenticação & Banco de Dados:** Supabase (`@supabase/supabase-js`)
-* **Persistência Offline:** `localStorage` (fallback automático caso a sincronização falhe)
-* **Deploy:** Vercel
-
----
-
-## Estrutura do Projeto
-
-oab-foco/
-├── src/
-│   ├── App.jsx             # Aplicação principal, dashboard, timer modal, provas e revisão
-│   ├── Interface.jsx       # Barra lateral (desktop), menu inferior (mobile), SubNav e AdminPlus
-│   ├── Extras.jsx          # Gate de autenticação, sincronização Supabase, gráficos, flashcards e avisos
-│   ├── supabaseClient.js   # Configuração do cliente Supabase
-│   └── main.jsx            # Ponto de entrada React
-├── package.json
-└── vite.config.js
+## ⚙️ Recursos da Aplicação
+- **Painel de Estudos (Dashboard):** visão geral do progresso do edital, revisões pendentes do dia, média/melhor pontuação em simulados, sequência de dias estudados (streak) e atalhos rápidos.
+- **Controle de Edital por Disciplinas:** acompanhamento de teoria e questões concluídas com destaque para matérias de alta incidência e agendamento automático de revisões espaçadas.
+- **Cronograma Semanal:** organização de matérias por dia e turno (Manhã, Tarde e Noite) com marcação de conclusão.
+- **Banco de Questões com Modos de Prova:** provas *Rápida (10)*, *Média (20)*, *Longa (40)* e *Completa*, com filtro por disciplina, resolução individual, gabarito revelado apenas ao finalizar e cadastro de novas questões.
+- **Simulados (Cartão-Resposta):** correção automática com gabarito oficial no padrão FGV (80 questões mapeadas por disciplina) e relatório de desempenho por matéria.
+- **Revisão Unificada:**
+  - **Caderno de Erros:** alimentado automaticamente ao errar questões ou simulados, exibindo a resposta marcada e o gabarito correto com fundamentação legal.
+  - **Desempenho:** gráfico de evolução das tentativas e histórico completo em tabela.
+  - **Flashcards:** revisão ativa dos erros pendentes diretamente na plataforma.
+- **Cronômetro em Modal:** modos *Prova (5h)*, *Foco (25m)* e *Personalizado* em minutos, acessível rapidamente pelo cabeçalho.
+- **Sincronização em Nuvem & Tema:** autenticação via Supabase com fallback local e alternância entre modo claro e escuro.
+- **Painel Administrativo:** gestão de disciplinas, assuntos, provas, avisos e intervalos de revisão (ex.: 7, 15 e 30 dias).
 
 ---
 
-## Tutorial de Execução Local
+## 🛠️ Tecnologias Utilizadas
+- **Front-end:** React 18 & JavaScript (ES6+)
+- **Build & Dev Server:** Vite
+- **Estilização:** Tailwind CSS & CSS Custom Properties (Light/Dark Mode)
+- **Ícones:** Lucide React
+- **Backend / Autenticação / Banco de Dados:** Supabase
+- **Hospedagem & Deploy:** Vercel
+
+---
+
+## 📐 Estrutura do Código
+
+    src/
+    ├── App.jsx             # Aplicação principal, Dashboard, Questões, Simulados e Revisão
+    ├── Interface.jsx       # Navegação lateral/mobile (Nav, SubNav), Leis Oficiais e AdminPlus
+    ├── Extras.jsx          # Autenticação (Gate), sincronização (useCloud), Chart, Flashcards e Notices
+    ├── supabaseClient.js   # Configuração e cliente do Supabase
+    └── main.jsx            # Ponto de entrada da aplicação React
+
+---
+
+## 🚀 Como Executar o Projeto
 
 ### Pré-requisitos
-* **Node.js** 18+
-* **npm** ou **yarn**
+- [Git](https://git-scm.com)
+- [Node.js](https://nodejs.org) (versão 18 ou superior)
+- Conta no [Supabase](https://supabase.com)
 
-### Passo a passo
+### Passo a Passo
 
-1. Clone o repositório:
-   git clone https://github.com/SEU_USUARIO/oab-foco.git
-   cd oab-foco
+1. Clone o repositório e entre na pasta:
+
+    git clone https://github.com/seu-usuario/oab-foco.git
+    cd oab-foco
 
 2. Instale as dependências:
-   npm install
 
-3. Configure as variáveis de ambiente em um arquivo `.env` na raiz do projeto:
-   VITE_SUPABASE_URL=sua_url_do_supabase
-   VITE_SUPABASE_ANON_KEY=sua_chave_anon_do_supabase
+    npm install
+
+3. Configure as variáveis de ambiente do Supabase no arquivo `.env`:
+
+    VITE_SUPABASE_URL=sua_url_do_supabase
+    VITE_SUPABASE_ANON_KEY=sua_chave_anon_do_supabase
 
 4. Inicie o servidor de desenvolvimento:
-   npm run dev
 
-5. Para gerar a build de produção:
-   npm run build
+    npm run dev
 
----
+5. Para gerar a build de produção (compatível com Vercel):
 
-## Deploy na Vercel
+    npm run build
 
-1. Conecte o repositório na **Vercel**.
-2. Adicione as variáveis de ambiente `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas configurações do projeto.
-3. O framework **Vite** será detectado automaticamente (`npm run build` / diretório `dist`).
+A aplicação estará disponível em http://localhost:5173.
 
 ---
 
-## Licença
+## 🧭 Navegação da Plataforma
 
-Este projeto foi desenvolvido pelo próprio autor a fim de evolução pessoal e uso externo privado.
+| Grupo    | Aba           | Descrição                                              |
+| :---     | :---          | :---                                                   |
+| **Hoje** | Painel        | KPIs do edital, cronograma do dia, revisões e atalhos  |
+| **Estudar** | Disciplinas | Tópicos do edital com teoria, questões e revisões      |
+| **Estudar** | Cronograma  | Grade semanal de estudos por turno                     |
+| **Estudar** | Leis oficiais | Links diretos para a legislação no site do Planalto  |
+| **Praticar** | Questões   | Provas por tamanho/disciplina com gabarito ao final    |
+| **Praticar** | Provas     | Cartão-resposta para simulados e provas da FGV         |
+| **Praticar** | Revisão    | Caderno de Erros, Gráfico de Desempenho e Flashcards   |
+| **Admin** | Administração | Gestão de edital, provas, avisos e lembretes           |
+
+---
+
+## 👤 Autor
+
+Desenvolvido por **Lindomar da Costa Silva Filho** como projeto prático de desenvolvimento front-end e integração em nuvem.
